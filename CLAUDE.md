@@ -6,7 +6,7 @@ Final-year BTech project, built by a student who knows React, Node.js, Express a
 
 ## Current status
 
-Phase: 1 (demo shop). Nothing is built yet. Update this line when a phase is finished.
+Phase: 2 (change tracking), not started yet. Phase 1 (demo shop) is finished and tested. Update this line when a phase is finished.
 
 ## Build order
 
@@ -29,7 +29,7 @@ In phases 4 and 5, make it work on the entire app first, then add small-group te
 ## Repository layout
 
 ```
-demo-shop/     user, order, payment, web, tests
+demo-shop/     user, order, payment, web, tests, scenarios (planted changes), its own compose.yaml
 control-api/   Node.js + Express: projects, webhooks, incidents, login
 engine/        Python: fingerprint, narrow, search, sandbox, agents, report
 dashboard/     React
@@ -97,4 +97,17 @@ The stub for Payment must also take 3 seconds, otherwise a broken version would 
 
 ## Commands
 
-None yet. When a phase adds start, test or lint commands, list the exact ones here after running them successfully.
+Run these from `demo-shop/`. Docker Desktop must be running.
+
+```
+Copy-Item .env.example .env          first time only
+docker compose up --build --wait     start the shop at http://localhost:8080
+npm run setup                        install packages, first time only
+npm run lint
+npm test                             API tests, needs the shop's PostgreSQL running
+npm run test:e2e                     needs the shop running
+npm run test:scenarios               planted changes, in temporary copies
+docker compose down                  stop, keep the data
+```
+
+When a phase adds start, test or lint commands, list the exact ones here after running them successfully.

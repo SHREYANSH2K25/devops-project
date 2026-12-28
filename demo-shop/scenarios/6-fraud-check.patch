@@ -1,0 +1,32 @@
+diff --git a/payment/src/fraudCheck.js b/payment/src/fraudCheck.js
+new file mode 100644
+index 0000000..2dea10c
+--- /dev/null
++++ b/payment/src/fraudCheck.js
+@@ -0,0 +1,9 @@
++const { setTimeout: wait } = require('node:timers/promises');
++
++// Stands in for a call to an outside fraud service, which takes about 3 seconds.
++async function isSuspicious() {
++  await wait(3000);
++  return false;
++}
++
++module.exports = { isSuspicious };
+diff --git a/payment/src/processor.js b/payment/src/processor.js
+index 63c2809..6994188 100644
+--- a/payment/src/processor.js
++++ b/payment/src/processor.js
+@@ -1,7 +1,10 @@
++const { isSuspicious } = require('./fraudCheck');
++
+ // Stands in for a real bank. No real card data is ever used.
+ // Only tok_ok works. Like a bank, it declines any card it does not know.
+-async function authorize({ cardToken }) {
+-  return cardToken === 'tok_ok' ? 'approved' : 'declined';
++async function authorize(payment) {
++  if (await isSuspicious(payment)) return 'declined';
++  return payment.cardToken === 'tok_ok' ? 'approved' : 'declined';
+ }
+ 
+ module.exports = { authorize };

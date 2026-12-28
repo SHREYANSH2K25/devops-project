@@ -1,0 +1,21 @@
+{
+  "name": "demo-shop",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "npm ci && npm ci --prefix user && npm ci --prefix order && npm ci --prefix payment && npm ci --prefix web",
+    "lint": "eslint .",
+    "test": "npm test --prefix user && npm test --prefix order && npm test --prefix payment && npm test --prefix web",
+    "test:e2e": "jest --rootDir tests",
+    "test:scenarios": "node scenarios/run.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jest": "^30.5.2"
+  }
+}
