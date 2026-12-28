@@ -1,0 +1,4 @@
+# Same line endings on Windows and Linux. Shell scripts and patches break otherwise.
+* text=auto eol=lf
+*.png binary
+*.ico binary
