@@ -1,6 +1,8 @@
 # Development
 
-Run everything from `demo-shop/`. The commands work in PowerShell.
+# Demo shop
+
+Run everything in this part from `demo-shop/`. The commands work in PowerShell.
 
 | Command | What it does | Needs the shop running? |
 |---|---|---|
@@ -33,3 +35,55 @@ Add a numbered file such as `order/migrations/0003_add-discount.sql` with an `--
 - **A port is already in use:** change `WEB_PORT` or `POSTGRES_PORT` in `.env`. For the end-to-end tests, also set `$env:SHOP_URL`.
 - **The password was changed in `.env` and login now fails:** PostgreSQL reads the password only when its volume is created. Restore the old password or delete the volume.
 - **A scenario run was interrupted:** run the same scenario again. It removes the leftover containers first.
+
+# BlackBox
+
+## First time
+
+```powershell
+cd deploy
+Copy-Item .env.example .env
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Run the last command twice and paste the results into `.env` as the two secrets. Then:
+
+```powershell
+docker compose up --build --wait
+cd ..\control-api
+npm ci
+```
+
+## Commands
+
+Run these from `control-api/`. BlackBox must be running, except for `lint`.
+
+| Command | What it does |
+|---|---|
+| `npm run lint` | Check code style and common mistakes |
+| `npm test` | All tests, using temporary Git repositories and a separate test database |
+| `npm run sync` | Read pushes that were missed. This also happens at every start |
+| `npm run deploy` | Start the newest commit of `shop-live` and record it |
+| `npm run deploy -- <commit>` | Start a chosen commit |
+| `npm run deploy -- <commit> --allow-older` | Also if it lacks changes that are live now |
+
+`npm run deploy` replaces the running shop and keeps its data. To go back to the version in your folder, run `docker compose up --build --wait` in `demo-shop/`. BlackBox does not record that.
+
+An older version does not undo database migrations.
+
+## Watched branch
+
+BlackBox watches `shop-live`, not `main`. Push broken changes there on purpose; `main` stays good.
+
+## Receive pushes from GitHub
+
+GitHub needs a public address that leads to port 4001. **Never point a tunnel at port 4000**, which has no login.
+
+1. Start a tunnel to port 4001, for example `ngrok http 4001`.
+2. On GitHub, open the repository's Settings, Webhooks, Add webhook.
+3. Payload URL: the tunnel address followed by `/webhooks/github`.
+4. Content type: `application/json`.
+5. Secret: `GITHUB_WEBHOOK_SECRET` from `deploy/.env`.
+6. Events: just the push event.
+
+GitHub shows each message and BlackBox's reply under Recent Deliveries, where you can also send one again. Without a tunnel, use `npm run sync` after each push.

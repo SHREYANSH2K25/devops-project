@@ -1,0 +1,17 @@
+{
+  "name": "demo-shop",
+  "repository": "SHREYANSH2K25/devops-project",
+  "cloneUrl": "https://github.com/SHREYANSH2K25/devops-project.git",
+  "trackedBranch": "shop-live",
+  "baseBranch": "main",
+  "root": "demo-shop",
+  "services": ["user", "order", "payment", "web", "postgres"],
+  "ignore": [
+    { "path": "tests/", "reason": "test" },
+    { "path": "scenarios/", "reason": "planted changes, not part of the app" },
+    { "path": "package.json", "reason": "test and lint tools" },
+    { "path": "package-lock.json", "reason": "test and lint tools" },
+    { "path": "eslint.config.js", "reason": "test and lint tools" },
+    { "path": ".env.example", "reason": "example only" }
+  ]
+}
