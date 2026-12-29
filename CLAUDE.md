@@ -6,7 +6,7 @@ Final-year BTech project, built by a student who knows React, Node.js, Express a
 
 ## Current status
 
-Phase: 2 (change tracking), not started yet. Phase 1 (demo shop) is finished and tested. Update this line when a phase is finished.
+Phase: 3 (detection), not started yet. Phases 1 (demo shop) and 2 (change tracking) are finished and tested. Update this line when a phase is finished.
 
 ## Build order
 
@@ -97,7 +97,9 @@ The stub for Payment must also take 3 seconds, otherwise a broken version would 
 
 ## Commands
 
-Run these from `demo-shop/`. Docker Desktop must be running.
+Docker Desktop must be running.
+
+Demo shop, from `demo-shop/`:
 
 ```
 Copy-Item .env.example .env          first time only
@@ -109,5 +111,27 @@ npm run test:e2e                     needs the shop running
 npm run test:scenarios               planted changes, in temporary copies
 docker compose down                  stop, keep the data
 ```
+
+BlackBox, from `deploy/`:
+
+```
+Copy-Item .env.example .env          first time only, then replace both secrets
+docker compose up --build --wait     start BlackBox: API on 4000, webhook on 4001
+docker compose down                  stop, keep the data
+```
+
+BlackBox, from `control-api/`:
+
+```
+npm ci                               install packages, first time only
+npm run lint
+npm test                             needs BlackBox's PostgreSQL running
+npm run sync                         read pushes that were missed
+npm run deploy                       start the newest commit of shop-live and record it
+npm run deploy -- <commit>           a chosen commit; --allow-older to go back
+ngrok http 4001                      receive pushes from GitHub; never expose 4000
+```
+
+BlackBox watches the `shop-live` branch. Push planted failures there, never to `main`.
 
 When a phase adds start, test or lint commands, list the exact ones here after running them successfully.

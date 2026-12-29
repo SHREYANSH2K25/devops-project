@@ -1,3 +1,8 @@
+# APIs
+
+- [Demo shop](#demo-shop-api)
+- [BlackBox](#blackbox-api)
+
 # Demo shop API
 
 Base address: `http://localhost:8080/api`. All money is in whole paise (100 paise = 1 rupee).
@@ -59,3 +64,41 @@ Rely on `code`, not `message`. `details` is not always present.
 | 504 | `payment_timeout` | Payment did not answer in time |
 
 nginx answers with its own HTML page, not this format, when a service is down, when an `/api` path does not exist (404) and when `POST /payments` is refused (403).
+
+# BlackBox API
+
+Base address: `http://localhost:4000`, only from this computer. Errors use the same format as the shop. Lists return the newest 100 items.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health/live`, `GET /health/ready` | Health checks |
+| `POST /sync` | Read pushes that were missed |
+| `GET /pushes` | Pushes, with the number of changes in each |
+| `GET /pushes/:id` | One push with its changes and ignored files |
+| `GET /changes?service=order&type=config` | Changes; both filters are optional |
+| `GET /changes/:number/patch` | The exact patch, as text |
+| `GET /deployments`, `GET /deployments/:id` | Deployments; a single one lists its changes |
+| `POST /deployments` | Start recording: `{ commit, allowOlder }` |
+| `POST /deployments/:id/finish` | Report the result: `{ status, error }` |
+
+`npm run deploy` uses the last two. You rarely need to call them yourself.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 409 | `branch_not_found` | The watched branch does not exist on GitHub |
+| 409 | `unrelated_history` | The branch was replaced by one with no shared history |
+| 409 | `commit_not_recorded` | BlackBox has not read this commit |
+| 409 | `would_remove_changes` | The version lacks changes that are live now |
+| 409 | `deployment_running`, `deployment_finished` | Another one is running, or this one is already over |
+
+## Webhook
+
+`POST http://localhost:4001/webhooks/github` receives GitHub's messages.
+
+| Reply | When |
+|---|---|
+| 202 `accepted` | A push to the watched branch; it is processed after the reply |
+| 200 `duplicate` | This delivery was already received |
+| 200 `ignored` or `pong` | Another branch or event, or GitHub's test message |
+| 401 `bad_signature` | The signature is missing or wrong |
+| 422 `unknown_repository` | A different repository |

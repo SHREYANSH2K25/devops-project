@@ -2,7 +2,12 @@
 
 BlackBox finds which recent changes broke an app. It rebuilds the app with different combinations of those changes, lets automated tests decide which combination causes the failure, and then tests possible fixes. The search uses a known method, delta debugging, on mixed code, config and database changes.
 
-**Status:** Phase 1 of 9 is built: the demo shop that BlackBox will investigate. BlackBox itself does not exist yet.
+**Status:** Phases 1 and 2 of 9 are built.
+
+- **Demo shop:** a small shop that can be broken on purpose.
+- **Change tracking:** a push to GitHub appears as separate changes on the right services, and each deployment records what went live.
+
+BlackBox cannot detect failures or find their cause yet.
 
 ## Start the demo shop
 
@@ -36,6 +41,25 @@ changes 3      PASS         201 paid in 0.3s  as expected
 changes 6      PASS         201 paid in 3.2s  as expected
 changes 3 + 6  FAIL         504 payment_timeout in 2.1s  as expected
 ```
+
+## Track changes
+
+BlackBox watches the `shop-live` branch. [Set it up once](docs/DEVELOPMENT.md#blackbox), then:
+
+```powershell
+cd deploy
+docker compose up --build --wait
+cd ..\control-api
+npm run sync
+npm run deploy
+```
+
+After a push with both planted changes, http://localhost:4000/changes lists two changes:
+
+| Change | Service | Type | Commit |
+|---|---|---|---|
+| 1 | order | config | Shorten payment timeout |
+| 2 | payment | code | Add fraud check |
 
 ## More
 
