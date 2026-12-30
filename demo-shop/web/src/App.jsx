@@ -48,7 +48,7 @@ export default function App() {
       </main>
     );
   }
-  if (!shop) return <main><p>Loading the shop…</p></main>;
+  if (!shop) return <main><p>Opening the shop…</p></main>;
 
   const empty = toItems(cart).length === 0;
 
