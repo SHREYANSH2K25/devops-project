@@ -132,7 +132,8 @@ function createIncidents({ db, projectId, logger }) {
   // A change that was added and then removed again in between makes no difference.
   async function changesBetween(goodDeployment, badDeployment) {
     const { rows } = await db.query(
-      `SELECT c.number, c.id, c.service, c.type, c.commit_message AS "message", e.effects[1] AS effect
+      `SELECT c.number, c.id, c.service, c.type, c.commit_message AS "message",
+         c.commit_sha AS "commit", c.replayable, e.effects[1] AS effect
        FROM (SELECT dc.change_id, array_agg(dc.effect ORDER BY d.id) AS effects
              FROM deployment_changes dc JOIN deployments d ON d.id = dc.deployment_id
              WHERE d.project_id = $1 AND d.id > $2 AND d.id <= $3

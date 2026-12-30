@@ -192,3 +192,41 @@ BlackBox makes a stand-in by starting the good version of the service, sending i
 ## Results
 
 A finished experiment cannot be changed or deleted; the database refuses. Results are kept per good version, set of changes, services and check files. A clash or broken build is final. A time limit or a Docker problem may be tried again.
+
+# BlackBox: cause finder
+
+```
+npm run investigate -> control API -> queue (Redis) -> worker
+                           ^                             |
+                           '---- one experiment after ---'
+                                 another, then the answer
+```
+
+An investigation finds the smallest set of changes that causes an incident. A plain program decides each step, and only test results count.
+
+1. **Narrow.** The suspects are the changes deployed between the last good check and the first failure. First it looks only at changes to services that appear in the good or the failed trace, plus changes that affect the entire app.
+2. **Reproduce.** In a small group of services, the good version must `PASS` and all suspects together must `FAIL` with the incident's failure.
+3. **Widen, if that did not work.** Next come the same suspects in the entire app, then all suspects in the entire app.
+4. **Search.** See below.
+5. **Confirm.** The answer must also `FAIL` in the entire app. If not, step 3 continues.
+
+## The search
+
+- **Halving:** if every suspect comes from its own commit, it tests the first half of the commits, then half of what is left, until it reaches the commit that starts the failure. If that commit fails alone, it is the cause. This is what `git bisect` does.
+- **Delta debugging:** if the commit needs others to do harm, or a commit holds several changes, it tests parts of the group and the group without each part, and keeps whatever still fails. It ends when leaving out any single change no longer gives a `FAIL`.
+
+`INCONCLUSIVE` never counts as `FAIL`. If leaving out a change is `INCONCLUSIVE`, for example because another change builds on it, the change stays in the answer and the report says that it could not be tested without it.
+
+The answer is a smallest set in this sense: apart from such changes, leaving out any one of them stops the failure. If a failure has two separate causes, one investigation finds one of them.
+
+## Answers
+
+| Outcome | Meaning |
+|---|---|
+| `found` | The cause, confirmed in the entire app |
+| `not_proven` | The failure was reproduced, but a limit was reached or the entire app did not confirm the cause. It reports the smallest failing group so far |
+| `not_reproduced` | The good version did not pass, or the suspects together did not fail the same way |
+
+An investigation uses at most 40 experiments and 60 minutes. It cannot test a change that was undone, or one that only resolves a merge conflict; the report lists those.
+
+After a crash, the search starts from the beginning, but finished experiments answer at once from their saved results. A finished investigation cannot be changed.

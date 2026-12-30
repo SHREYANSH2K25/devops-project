@@ -5,6 +5,7 @@ const { createDb } = require('./db');
 const { createDeployments } = require('./deployments');
 const { createExperiments } = require('./experiments');
 const { createIncidents } = require('./incidents');
+const { createInvestigations } = require('./investigations');
 const { createLogger } = require('./logger');
 const { migrate } = require('./migrate');
 const { loadProject } = require('./project');
@@ -25,8 +26,14 @@ async function main() {
   const tracker = createTracker({ db, repo, project, projectId, logger });
   const deployments = createDeployments({ db, repo, projectId });
   const incidents = createIncidents({ db, projectId, logger });
-  const queue = createQueue(config.redis, logger);
-  const experiments = createExperiments({ db, repo, project, projectId, queue, logger });
+  const experimentQueue = createQueue('experiments', config.redis, logger);
+  const experiments = createExperiments({
+    db, repo, project, projectId, queue: experimentQueue, logger,
+  });
+  const investigationQueue = createQueue('investigations', config.redis, logger);
+  const investigations = createInvestigations({
+    db, projectId, experiments, queue: investigationQueue, logger,
+  });
   const shared = { db, project, projectId, tracker, logger };
 
   const listen = (app, port, name) =>
@@ -35,7 +42,10 @@ async function main() {
       logger.info({ port }, `${name} listening`);
     });
   const servers = [
-    listen(createApiApp({ ...shared, deployments, incidents, experiments }), config.apiPort, 'api'),
+    listen(
+      createApiApp({ ...shared, deployments, incidents, experiments, investigations }),
+      config.apiPort, 'api',
+    ),
     listen(createWebhookApp({ ...shared, secret: config.webhookSecret }), config.webhookPort, 'webhook'),
   ];
 
@@ -45,16 +55,18 @@ async function main() {
     .then(() => tracker.sync())
     .catch((err) => logger.warn({ reason: err.message }, 'could not catch up at startup'));
 
-  queue
-    .ready()
-    .then(() => experiments.requeueUnfinished())
-    .catch((err) => logger.warn({ reason: err.message }, 'could not requeue experiments at startup'));
+  for (const [queue, jobs] of [[experimentQueue, experiments], [investigationQueue, investigations]]) {
+    queue
+      .ready()
+      .then(() => jobs.requeueUnfinished())
+      .catch((err) => logger.warn({ reason: err.message }, 'could not requeue jobs at startup'));
+  }
 
   const stop = async () => {
     logger.info('shutting down');
     await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); })));
     await tracker.idle();
-    await queue.close().catch(() => {});
+    for (const queue of [experimentQueue, investigationQueue]) await queue.close().catch(() => {});
     await db.end();
     process.exit(0);
   };

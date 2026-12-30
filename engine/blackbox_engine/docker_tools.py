@@ -26,11 +26,18 @@ class ComposeFailed(Exception):
         self.output = output
 
 
+def docker_program() -> str:
+    """On Windows only docker.exe will do: some computers also have a file named `docker`
+    that cannot be started, and Windows may find that one first."""
+    name = "docker.exe" if os.name == "nt" else "docker"
+    return shutil.which(name) or name
+
+
 async def compose(folder, *args: str, variables: dict | None = None) -> str:
     """Runs `docker compose` and returns what it printed. Cancelling it stops the command."""
     env = {k: v for k, v in os.environ.items() if k.upper() in PASSED_ON}
     process = await asyncio.create_subprocess_exec(
-        shutil.which("docker") or "docker", "compose", *args,
+        docker_program(), "compose", *args,
         cwd=folder, env={**env, **(variables or {})},
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )  # fmt: skip

@@ -30,3 +30,9 @@
 | 26 | Unsupported Compose settings stop the experiment. | Dropping them silently could give a wrong answer. |
 | 27 | Stand-ins are recorded from the real service, including delays. | Hand-written answers go out of date, and fast ones hide timeouts. |
 | 28 | Queue jobs hold only an experiment number. | PostgreSQL stays the one place with the truth, so losing Redis loses nothing. |
+| 29 | Our own halving search instead of the `git bisect` command. | `git bisect` cannot use sandboxes or saved results directly, and it blames only the last change of a pair. |
+| 30 | The search does not know Docker or the API. | It can be tested against thousands of made-up causes in seconds. |
+| 31 | The worker controls an investigation and asks the control API for each experiment. | Every step uses saved results, so a crash loses at most the experiments that were running. |
+| 32 | The small group stays the same during one search. | Results can only be compared if they come from the same setup. |
+| 33 | Investigations start only by command. | A sandbox needs memory on this computer, so you choose when. |
+| 34 | On Windows the worker looks for `docker.exe`, not `docker`. | A file named `docker` that is not a program can come first in the path. |

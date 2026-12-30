@@ -1,10 +1,11 @@
 import asyncio
 import json
+import os
 
 import httpx
 import pytest
 
-from blackbox_engine import stubs
+from blackbox_engine import docker_tools, stubs
 from blackbox_engine.outcome import Outcome
 from blackbox_engine.worker import ExperimentRunner
 
@@ -102,3 +103,13 @@ def test_a_stand_in_copies_the_answer_and_the_delay():
 def test_a_broken_service_is_not_recorded():
     with pytest.raises(ValueError, match="answered 500"):
         record_from(lambda request: httpx.Response(500))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows finds the wrong file")
+def test_a_file_named_docker_that_is_no_program_is_not_used(tmp_path, monkeypatch):
+    fake, real = tmp_path / "fake", tmp_path / "real"
+    for folder, name in ((fake, "docker"), (real, "docker.exe")):
+        folder.mkdir()
+        (folder / name).touch()
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{real}")
+    assert docker_tools.docker_program().lower() == str(real / "docker.exe").lower()
