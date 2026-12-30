@@ -43,16 +43,41 @@ const testRun = z
     message: 'Only a FAIL has a failure, and it always has one',
   });
 
+const number = z.number().int().positive().max(2147483647);
+const commitParams = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/) });
+const forIncident = z.object({ incident: z.coerce.number().pipe(number).optional() });
+const experimentOutcome = z
+  .object({
+    outcome: z.enum(['passed', 'failed', 'unclear']),
+    fingerprint: z.string().min(1).max(100).nullish(),
+    summary: z.string().min(1).max(2000),
+    retryable: z.boolean().default(false),
+    durationMs: z.number().int().nonnegative(),
+    log: z.string().max(20000).nullish(),
+  })
+  .refine((r) => (r.outcome === 'failed') === Boolean(r.fingerprint), {
+    message: 'Only a failed outcome has a fingerprint, and it always has one',
+  })
+  .refine((r) => !r.retryable || r.outcome === 'unclear', {
+    message: 'Only an unclear outcome can be retried',
+  });
+
 const CHANGE = `id, number, push_id AS "pushId", commit_sha AS "commit", commit_message AS "message",
   committed_at AS "committedAt", service, type, files, replayable`;
 const PUSH = `id, source, base_sha AS "base", head_sha AS "head", rewritten,
   created_at AS "createdAt"`;
 
 // Has no login yet, so it must only be reachable from this computer.
-function createApiApp({ db, project, projectId, tracker, deployments, incidents, logger }) {
+function createApiApp({ db, project, projectId, tracker, deployments, incidents, experiments, logger }) {
   const changeFilter = z.object({
     service: z.enum([...project.services, SHARED]).optional(),
     type: z.enum(['code', 'config', 'database', 'dependency', 'docker']).optional(),
+  });
+  const newExperiment = z.object({
+    incidentId: number,
+    changes: z.array(number).max(1000),
+    services: z.array(z.enum(project.services)).default([]),
+    checksHash: z.string().regex(/^[0-9a-f]{64}$/),
   });
   const app = express();
   app.disable('x-powered-by');
@@ -121,6 +146,25 @@ function createApiApp({ db, project, projectId, tracker, deployments, incidents,
   app.get('/incidents', async (req, res) => res.json(await incidents.list()));
   app.get('/incidents/:id', async (req, res) =>
     res.json(await incidents.find(validate(idParams, req.params).id)));
+
+  app.post('/experiments', async (req, res) => {
+    const { created, experiment } = await experiments.request(validate(newExperiment, req.body));
+    res.status(created ? 201 : 200).json(experiment);
+  });
+  app.get('/experiments', async (req, res) => res.json(await experiments.list()));
+  app.get('/experiments/:id', async (req, res) => {
+    const { incident } = validate(forIncident, req.query);
+    res.json(await experiments.view(validate(idParams, req.params).id, incident));
+  });
+  app.post('/experiments/:id/start', async (req, res) =>
+    res.json(await experiments.start(validate(idParams, req.params).id)));
+  app.post('/experiments/:id/finish', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    await experiments.finish(id, validate(experimentOutcome, req.body));
+    res.json(await experiments.view(id));
+  });
+  app.get('/commits/:sha/source', async (req, res) =>
+    res.type('application/x-tar').send(await experiments.source(validate(commitParams, req.params).sha)));
 
   app.use(notFound);
   app.use(errorHandler);

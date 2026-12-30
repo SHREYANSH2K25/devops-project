@@ -1,0 +1,27 @@
+{
+  "folder": "demo-shop",
+  "entry": { "service": "web", "port": 80 },
+  "composeVariables": { "POSTGRES_USER": "shop", "POSTGRES_PASSWORD": "sandbox-only" },
+  "environment": { "OTEL_SDK_DISABLED": "true" },
+  "stubs": {
+    "user": {
+      "port": 3000,
+      "requests": [{ "path": "/users" }, { "path": "/users/1" }]
+    },
+    "payment": {
+      "port": 3000,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/payments",
+          "body": { "orderId": "{n}", "amountPaise": 69700, "cardToken": "tok_ok" },
+          "copy": { "orderId": "{{jsonPath request.body '$.orderId'}}" }
+        },
+        {
+          "path": "/payments/by-order/{n}",
+          "copy": { "orderId": "{{request.path.[2]}}" }
+        }
+      ]
+    }
+  }
+}

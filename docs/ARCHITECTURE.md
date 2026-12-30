@@ -142,3 +142,53 @@ A fingerprint is a short code for how a check failed, made from the app, check, 
 An incident shows the last run that passed, the first that failed, both traces, and the changes deployed in between. That includes failed deployments, which can leave the shop half replaced. It lists suspects; it does not name the cause.
 
 Runs that no incident needs are deleted after 7 days.
+
+# BlackBox: sandbox
+
+```
+npm run experiment -- 18 19 -> control API -> saved result? -> return it
+                                    |
+                                    '-> queue (Redis) -> worker (Python, on this computer)
+                                                             |- copy the good version, apply the changes
+                                                             |- build and start it
+                                                             |- run the checks
+                                                             |- remove everything
+                                    result <-----------------'
+```
+
+A sandbox is a temporary copy of the app: the last good version plus chosen changes, with a new, empty database. The good version is the commit that was live when the checks last passed before the incident.
+
+## One experiment
+
+1. The control API checks that the changes exist and can be applied. If the combination was tested before, it returns that result.
+2. The worker downloads the good version and the patches from the control API, and applies them in number order. If one does not fit, the result is `INCONCLUSIVE`.
+3. It rewrites the app's Compose file for isolation, then builds and starts it. Each service creates its tables from the migrations in the copy, so a migration that was not chosen never runs, and nothing is ever reversed.
+4. It runs the same checks as on the live shop. After a failure it runs them again, and only the same failure twice counts.
+5. It removes the containers, networks, volumes, images and files.
+
+## Isolation
+
+```
+this computer -- random port --> relay --> web -> order -> payment, user -> PostgreSQL
+                                          '---- sealed network: no way out ----'
+```
+
+The app's containers cannot reach the internet or this computer. The only door is the relay, a small nginx container that BlackBox controls. **Builds are different:** they need the internet to install packages, and the limits below do not cover their CPU and memory.
+
+- **Limits:** 2 CPUs and 1 GB of memory, shared by all containers of a sandbox, and 5 minutes. The memory is split in the same proportions as in the app's own Compose file, so a change to a memory limit has only a relative effect.
+- **Unknown settings:** if a change uses a Compose setting that sandboxes do not support, the experiment stops as `INCONCLUSIVE`. Ignoring it could give a wrong answer.
+- **Traces** are off in sandboxes.
+
+## Clean-up
+
+Everything has the label `blackbox=true`, and only things with that label are removed. This happens after each experiment, when the worker stops, and when it starts, which covers a crash. Docker's build cache has no labels, so it stays; Docker limits its size itself.
+
+## Small groups
+
+`only=order` runs Order for real, plus the web page and the database. The other unchanged services become stand-ins (WireMock), which start with fixed answers. A changed service must always run for real.
+
+BlackBox makes a stand-in by starting the good version of the service, sending it the requests in `engine/apps/demo-shop.json`, and copying its answers **and delays**. A Payment stand-in that answers at once would hide a timeout. If a stand-in gets a request it does not know, the result is `INCONCLUSIVE`. The worker keeps recordings until it stops, so the first small group takes longer.
+
+## Results
+
+A finished experiment cannot be changed or deleted; the database refuses. Results are kept per good version, set of changes, services and check files. A clash or broken build is final. A time limit or a Docker problem may be tried again.

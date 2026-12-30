@@ -65,7 +65,13 @@ Run these from `control-api/`. BlackBox must be running, except for `lint`.
 | `npm run sync` | Read pushes that were missed. This also happens at every start |
 | `npm run deploy` | Start the newest commit of `shop-live` and record it |
 | `npm run deploy -- <commit>` | Start a chosen commit |
-| `npm run deploy -- <commit> --allow-older` | Also if it lacks changes that are live now |
+| `npm run deploy -- <commit> allow-older` | Also if it lacks changes that are live now |
+| `npm run experiment -- 18 19` | Test the good version plus these changes. Without numbers, the good version alone |
+| `npm run experiment -- 18 only=order` | Run only Order for real and replace the other unchanged services |
+| `npm run experiment -- 18 incident=1` | Compare with this incident instead of the newest |
+| `npm run experiment -- 18 log` | Also print the end of the app's logs |
+
+Options are plain words such as `only=order`, because PowerShell does not pass `--only` on to the script. Join several services with a plus: `only=order+payment`.
 
 `npm run deploy` replaces the running shop and keeps its data. To go back to the version in your folder, run `docker compose up --build --wait` in `demo-shop/`. BlackBox does not record that.
 
@@ -80,8 +86,29 @@ To run its tests, from `engine/` with Python 3.12:
 ```powershell
 py -3.12 -m venv .venv                                    # first time only
 .venv\Scripts\python -m pip install -r requirements-dev.txt   # first time only
-.venv\Scripts\python -m pytest
+.venv\Scripts\python -m pytest -m "not docker"             # seconds
+.venv\Scripts\python -m pytest                             # everything, a few minutes
 .venv\Scripts\ruff check .
+```
+
+The complete run starts real sandboxes, so Docker Desktop must be running.
+
+## Worker
+
+The worker runs experiments. It is a normal program on your computer, in its own terminal, because it has to start containers. From `engine/`, with BlackBox running:
+
+```powershell
+.venv\Scripts\python -m blackbox_engine.worker
+```
+
+Stop it with Ctrl+C. If it is killed in the middle, start it again: it removes what was left behind and repeats the interrupted experiment, which can take about 90 seconds to begin. Restart it after changing anything in `engine/`.
+
+One sandbox runs at a time. `SANDBOXES_AT_ONCE` in `deploy/.env` raises that; each one uses up to 1 GB of memory.
+
+To see whether anything was left behind (it should list nothing while no experiment runs):
+
+```powershell
+docker ps -a --filter label=blackbox=true
 ```
 
 | Address | Shows |

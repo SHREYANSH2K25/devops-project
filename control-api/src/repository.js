@@ -86,6 +86,8 @@ function createRepository(dir, cloneUrl) {
       return files;
     },
 
+    archive: (sha, folder) => git(['archive', '--format=tar', sha, '--', folder], 'buffer'),
+
     patch: (sha, paths) => git([...show(sha), '--binary', '--full-index', '--', ...paths], 'buffer'),
   };
 }

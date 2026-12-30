@@ -33,6 +33,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - repositories:/data
     ports:
@@ -47,6 +49,23 @@ services:
       retries: 20
     init: true
     mem_limit: 256m
+    restart: unless-stopped
+
+  # Holds the queue of experiments. The results are kept in PostgreSQL, not here.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - queue-data:/data
+    ports:
+      # The worker runs on this computer and connects here.
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 96m
     restart: unless-stopped
 
   # Stores traces in memory. BlackBox keeps its own summary of the ones it needs.
@@ -83,4 +102,5 @@ services:
 
 volumes:
   db-data:
+  queue-data:
   repositories:

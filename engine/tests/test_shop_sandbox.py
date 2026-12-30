@@ -1,0 +1,42 @@
+"""The main example, with the real shop. Takes one to two minutes."""
+
+import asyncio
+import io
+import json
+import subprocess
+import tarfile
+from pathlib import Path
+
+import pytest
+
+from blackbox_engine import docker_tools, workspace
+from blackbox_engine.sandbox import Sandboxes
+from blackbox_engine.worker import APP_FILE, CHECKS_FILE
+
+pytestmark = pytest.mark.docker
+REPO = Path(__file__).parent.parent.parent
+SCENARIOS = REPO / "demo-shop" / "scenarios"
+
+
+def test_a_stand_in_for_a_slow_payment_service_is_just_as_slow(tmp_path):
+    """The good version already has the fraud check, and only Order changes. A stand-in that
+    answered at once would let the shorter payment timeout pass."""
+    # Without this setting, Git on Windows would change the line endings.
+    command = ["git", "-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD:demo-shop"]
+    source = subprocess.run(command, cwd=REPO, capture_output=True, check=True).stdout
+    fraud_check = (SCENARIOS / "6-fraud-check.patch").read_bytes()
+    workspace.create(tmp_path / "base", source, [(6, fraud_check)])
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        tar.add(tmp_path / "base", arcname=".")
+
+    app = {**json.loads(APP_FILE.read_text(encoding="utf-8")), "folder": "."}
+    boxes = Sandboxes(docker_tools.connect(), app, json.loads(CHECKS_FILE.read_text("utf-8")))
+    shorter_timeout = (SCENARIOS / "3-shorter-payment-timeout.patch").read_bytes()
+    outcome = asyncio.run(
+        boxes.run("test-shop", "base", data.getvalue(), [(3, shorter_timeout)], ["order"])
+    )
+
+    [pay, _] = boxes.recordings["base", "payment"]
+    assert 3000 <= pay["response"]["fixedDelayMilliseconds"] < 4000
+    assert outcome.summary == "checkout / place order: 504 payment_timeout"

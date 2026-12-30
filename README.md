@@ -2,13 +2,14 @@
 
 BlackBox finds which recent changes broke an app. It rebuilds the app with different combinations of those changes, lets automated tests decide which combination causes the failure, and then tests possible fixes. The search uses a known method, delta debugging, on mixed code, config and database changes.
 
-**Status:** Phases 1 to 3 of 9 are built.
+**Status:** Phases 1 to 4 of 9 are built.
 
 - **Demo shop:** a small shop that can be broken on purpose.
 - **Change tracking:** a push to GitHub appears as separate changes on the right services, and each deployment records what went live.
 - **Detection:** the shop is tested every minute, and repeated failures become one incident that lists what changed since the last pass.
+- **Sandbox:** the last good version plus any chosen changes runs in a temporary, sealed-off copy, gets tested, and disappears.
 
-BlackBox cannot find the guilty change yet. An incident lists suspects only.
+BlackBox cannot choose the combinations itself yet. You pick the changes, and it tests them.
 
 ## Start the demo shop
 
@@ -74,6 +75,32 @@ changes since the last pass:
 ```
 
 It closes after three passes in a row. Each request's path through the services is in Jaeger at http://localhost:16686.
+
+## Test a combination of changes
+
+Start the worker in its own terminal ([first-time setup](docs/DEVELOPMENT.md#engine)):
+
+```powershell
+cd engine
+.venv\Scripts\python -m blackbox_engine.worker
+```
+
+Then, from `control-api/`:
+
+```powershell
+npm run experiment -- 18 19
+```
+
+Results for the incident above, each in a fresh copy with an empty database:
+
+| Good version plus | Result |
+|---|---|
+| nothing | `PASS` |
+| 18 | `PASS` |
+| 19 | `PASS` |
+| 18 and 19 | `FAIL`, 504 payment_timeout |
+
+Each took about 40 seconds. Asking for the same combination again returns the saved result at once.
 
 ## More
 

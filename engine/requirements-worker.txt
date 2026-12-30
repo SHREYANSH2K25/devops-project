@@ -1,0 +1,4 @@
+# For the worker, which runs directly on your computer and not in a container.
+bullmq==3.8.4
+docker==7.2.0
+httpx==0.29.0

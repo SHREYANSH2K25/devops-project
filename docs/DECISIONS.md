@@ -23,3 +23,10 @@
 | 19 | Two failures open an incident and three passes close it. | Ignores single blips and avoids incidents that open and close repeatedly. |
 | 20 | The engine reports to the control API and has no database access. | One place decides about incidents. |
 | 21 | Redis and BullMQ wait until Phase 4. Replaces the expectation in decision 10. | One timer needs no queue. Experiments will. |
+| 22 | The worker runs on the computer itself, not in a container. | It must start containers. Giving a container that power gives it control over the whole computer. |
+| 23 | Only a relay owned by BlackBox publishes a port. | A test showed that a container with a published port can reach programs on this computer, including the API without a login. |
+| 24 | An experiment stores what happened. `PASS`, `FAIL` and `INCONCLUSIVE` are worked out per incident. | One result can then serve several incidents. |
+| 25 | A failure must happen twice in a sandbox to count. | A slow moment on this computer can look like a timeout. |
+| 26 | Unsupported Compose settings stop the experiment. | Dropping them silently could give a wrong answer. |
+| 27 | Stand-ins are recorded from the real service, including delays. | Hand-written answers go out of date, and fast ones hide timeouts. |
+| 28 | Queue jobs hold only an experiment number. | PostgreSQL stays the one place with the truth, so losing Redis loses nothing. |

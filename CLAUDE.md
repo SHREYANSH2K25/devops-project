@@ -6,7 +6,7 @@ Final-year BTech project, built by a student who knows React, Node.js, Express a
 
 ## Current status
 
-Phase: 4 (sandbox), not started yet. Phases 1 (demo shop), 2 (change tracking) and 3 (detection) are finished and tested. Update this line when a phase is finished.
+Phase: 5 (cause finder), not started yet. Phases 1 (demo shop), 2 (change tracking), 3 (detection) and 4 (sandbox) are finished and tested. Update this line when a phase is finished.
 
 ## Build order
 
@@ -128,7 +128,9 @@ npm run lint
 npm test                             needs BlackBox's PostgreSQL running
 npm run sync                         read pushes that were missed
 npm run deploy                       start the newest commit of shop-live and record it
-npm run deploy -- <commit>           a chosen commit; --allow-older to go back
+npm run deploy -- <commit>           a chosen commit; add allow-older to go back
+npm run experiment -- 18 19          test the good version plus these changes; needs the worker
+npm run experiment -- 18 only=order       unchanged services become stand-ins
 ngrok http 4001                      receive pushes from GitHub; never expose 4000
 ```
 
@@ -137,7 +139,9 @@ BlackBox, from `engine/`, with Python 3.12:
 ```
 py -3.12 -m venv .venv                                         first time only
 .venv\Scripts\python -m pip install -r requirements-dev.txt    first time only
-.venv\Scripts\python -m pytest
+.venv\Scripts\python -m pytest -m "not docker"                 fast tests
+.venv\Scripts\python -m pytest                                 all tests, starts real sandboxes
+.venv\Scripts\python -m blackbox_engine.worker                 run experiments, in its own terminal
 .venv\Scripts\ruff check .
 ```
 
