@@ -112,6 +112,8 @@ A trace is the path of one request through the services, with timings. OpenTelem
 
 The engine chooses the trace ID itself and sends it with the request, so it knows which trace to read afterwards. If Jaeger is off, the shop and the checks work as usual, only without traces. Jaeger keeps traces in memory, so BlackBox saves a summary with each test run.
 
+When Order gives up waiting, Payment's part of the trace ends at that moment too, although Payment is still working. A failed trace therefore shows how long the caller waited, not how long the slow service really needs.
+
 ## Checks
 
 `engine/checks/demo-shop.json` lists requests and expected answers. The checks belong to BlackBox, not to the shop, so whoever repairs the shop cannot change them. The engine runs them in order and stops at the first failure.

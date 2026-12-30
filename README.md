@@ -2,12 +2,13 @@
 
 BlackBox finds which recent changes broke an app. It rebuilds the app with different combinations of those changes, lets automated tests decide which combination causes the failure, and then tests possible fixes. The search uses a known method, delta debugging, on mixed code, config and database changes.
 
-**Status:** Phases 1 and 2 of 9 are built.
+**Status:** Phases 1 to 3 of 9 are built.
 
 - **Demo shop:** a small shop that can be broken on purpose.
 - **Change tracking:** a push to GitHub appears as separate changes on the right services, and each deployment records what went live.
+- **Detection:** the shop is tested every minute, and repeated failures become one incident that lists what changed since the last pass.
 
-BlackBox cannot detect failures or find their cause yet.
+BlackBox cannot find the guilty change yet. An incident lists suspects only.
 
 ## Start the demo shop
 
@@ -60,6 +61,19 @@ After a push with both planted changes, http://localhost:4000/changes lists two 
 |---|---|---|---|
 | 1 | order | config | Shorten payment timeout |
 | 2 | payment | code | Add fraud check |
+
+## Detect a failure
+
+While BlackBox runs, it tests the shop every minute. Deploying both planted changes opened this incident within a minute (http://localhost:4000/incidents), and it stayed one incident after ten failures:
+
+```
+checkout / place order: 504 payment_timeout
+changes since the last pass:
+  added  Change 18  order/config   Shorten payment timeout
+  added  Change 19  payment/code   Add fraud check
+```
+
+It closes after three passes in a row. Each request's path through the services is in Jaeger at http://localhost:16686.
 
 ## More
 
