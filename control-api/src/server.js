@@ -3,6 +3,7 @@ const { createApiApp } = require('./apiApp');
 const { loadConfig } = require('./config');
 const { createDb } = require('./db');
 const { createDeployments } = require('./deployments');
+const { createIncidents } = require('./incidents');
 const { createLogger } = require('./logger');
 const { migrate } = require('./migrate');
 const { loadProject } = require('./project');
@@ -21,6 +22,7 @@ async function main() {
   const repo = createRepository(path.join(config.dataDir, `${project.name}.git`), project.cloneUrl);
   const tracker = createTracker({ db, repo, project, projectId, logger });
   const deployments = createDeployments({ db, repo, projectId });
+  const incidents = createIncidents({ db, projectId, logger });
   const shared = { db, project, projectId, tracker, logger };
 
   const listen = (app, port, name) =>
@@ -29,7 +31,7 @@ async function main() {
       logger.info({ port }, `${name} listening`);
     });
   const servers = [
-    listen(createApiApp({ ...shared, deployments }), config.apiPort, 'api'),
+    listen(createApiApp({ ...shared, deployments, incidents }), config.apiPort, 'api'),
     listen(createWebhookApp({ ...shared, secret: config.webhookSecret }), config.webhookPort, 'webhook'),
   ];
 

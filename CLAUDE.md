@@ -6,7 +6,7 @@ Final-year BTech project, built by a student who knows React, Node.js, Express a
 
 ## Current status
 
-Phase: 3 (detection), not started yet. Phases 1 (demo shop) and 2 (change tracking) are finished and tested. Update this line when a phase is finished.
+Phase: 4 (sandbox), not started yet. Phases 1 (demo shop), 2 (change tracking) and 3 (detection) are finished and tested. Update this line when a phase is finished.
 
 ## Build order
 
@@ -116,7 +116,7 @@ BlackBox, from `deploy/`:
 
 ```
 Copy-Item .env.example .env          first time only, then replace both secrets
-docker compose up --build --wait     start BlackBox: API on 4000, webhook on 4001
+docker compose up --build --wait     start BlackBox: API on 4000, webhook on 4001, Jaeger on 16686
 docker compose down                  stop, keep the data
 ```
 
@@ -130,6 +130,15 @@ npm run sync                         read pushes that were missed
 npm run deploy                       start the newest commit of shop-live and record it
 npm run deploy -- <commit>           a chosen commit; --allow-older to go back
 ngrok http 4001                      receive pushes from GitHub; never expose 4000
+```
+
+BlackBox, from `engine/`, with Python 3.12:
+
+```
+py -3.12 -m venv .venv                                         first time only
+.venv\Scripts\python -m pip install -r requirements-dev.txt    first time only
+.venv\Scripts\python -m pytest
+.venv\Scripts\ruff check .
 ```
 
 BlackBox watches the `shop-live` branch. Push planted failures there, never to `main`.

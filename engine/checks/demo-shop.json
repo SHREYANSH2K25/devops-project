@@ -1,0 +1,39 @@
+{
+  "app": "demo-shop",
+  "checks": [
+    {
+      "name": "browse",
+      "steps": [
+        { "name": "list users", "path": "/api/users", "expect": { "status": 200 } },
+        { "name": "list products", "path": "/api/products", "expect": { "status": 200 } }
+      ]
+    },
+    {
+      "name": "checkout",
+      "steps": [
+        {
+          "name": "place order",
+          "method": "POST",
+          "path": "/api/orders",
+          "body": {
+            "userId": 1,
+            "items": [{ "productId": 1, "quantity": 2 }, { "productId": 2, "quantity": 1 }],
+            "cardToken": "tok_ok"
+          },
+          "expect": { "status": 201, "json": { "status": "paid", "totalPaise": 69700 } },
+          "save": { "orderId": "id" }
+        },
+        {
+          "name": "read order",
+          "path": "/api/orders/{orderId}",
+          "expect": { "status": 200, "json": { "status": "paid" } }
+        },
+        {
+          "name": "read payment",
+          "path": "/api/payments/by-order/{orderId}",
+          "expect": { "status": 200, "json": { "status": "approved", "amountPaise": 69700 } }
+        }
+      ]
+    }
+  ]
+}

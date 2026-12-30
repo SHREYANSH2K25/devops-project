@@ -49,6 +49,38 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Stores traces in memory. BlackBox keeps its own summary of the ones it needs.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger.yaml:/etc/jaeger/config.yaml:ro
+    ports:
+      - "127.0.0.1:16686:16686" # web page
+      - "127.0.0.1:4318:4318" # receives traces from the shop
+    mem_limit: 256m
+    restart: unless-stopped
+
+  engine:
+    build: ../engine
+    environment:
+      CONTROL_API_URL: http://control-api:4000
+      JAEGER_URL: http://jaeger:16686
+      SHOP_URL: http://host.docker.internal:${SHOP_PORT:-8080}
+      CHECK_INTERVAL_SECONDS: ${CHECK_INTERVAL_SECONDS:-60}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      control-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    init: true
+    mem_limit: 256m
+    restart: unless-stopped
+
 volumes:
   db-data:
   repositories:

@@ -3,6 +3,7 @@ const request = require('supertest');
 const { createApiApp } = require('../src/apiApp');
 const { createDb } = require('../src/db');
 const { createDeployments } = require('../src/deployments');
+const { createIncidents } = require('../src/incidents');
 const { createLogger } = require('../src/logger');
 const { createTracker, ensureProject } = require('../src/tracker');
 const { createWebhookApp } = require('../src/webhookApp');
@@ -19,8 +20,9 @@ async function startBlackBox() {
   const projectId = await ensureProject(db, project);
   const tracker = createTracker({ db, repo, project, projectId, logger });
   const deployments = createDeployments({ db, repo, projectId });
+  const incidents = createIncidents({ db, projectId, logger });
   const shared = { db, project, projectId, tracker, logger };
-  const api = createApiApp({ ...shared, deployments });
+  const api = createApiApp({ ...shared, deployments, incidents });
   const webhook = createWebhookApp({ ...shared, secret: SECRET });
 
   const pushPayload = (after, changes = {}) => ({

@@ -71,6 +71,25 @@ Run these from `control-api/`. BlackBox must be running, except for `lint`.
 
 An older version does not undo database migrations.
 
+## Engine
+
+The engine starts with BlackBox. Watch it work with `docker compose logs -f engine` from `deploy/`. `CHECK_INTERVAL_SECONDS` in `deploy/.env` sets how often it tests the shop. Each round places one small order.
+
+To run its tests, from `engine/` with Python 3.12:
+
+```powershell
+py -3.12 -m venv .venv                                    # first time only
+.venv\Scripts\python -m pip install -r requirements-dev.txt   # first time only
+.venv\Scripts\python -m pytest
+.venv\Scripts\ruff check .
+```
+
+| Address | Shows |
+|---|---|
+| http://localhost:4000/incidents | Incidents |
+| http://localhost:4000/test-runs | Latest check results |
+| http://localhost:16686 | Jaeger, with every trace |
+
 ## Watched branch
 
 BlackBox watches `shop-live`, not `main`. Push broken changes there on purpose; `main` stays good.
