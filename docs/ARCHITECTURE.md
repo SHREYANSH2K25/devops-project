@@ -1,6 +1,8 @@
 # Architecture
 
-Only the demo shop exists so far. This page grows with each phase.
+There are two separate apps: the **demo shop**, which gets broken, and **BlackBox**, which investigates it. This page grows with each phase.
+
+# Demo shop
 
 ```
 Browser -> web (nginx + React, port 8080)
@@ -46,3 +48,95 @@ Health routes are not reachable through port 8080.
 ## Planted changes
 
 `demo-shop/scenarios/` holds changes as patch files. `run.js` copies the shop to a temporary folder, applies the chosen patches, starts it as a separate Compose project on free ports, tries one checkout, and removes everything. It reports `PASS`, `FAIL` (exactly the planted payment timeout) or `INCONCLUSIVE` (anything else).
+
+# BlackBox: change tracking
+
+```
+git push -> GitHub -> tunnel -> webhook (port 4001)
+                                   | check signature, save, reply
+                                   v
+                       fetch commits -> split into changes -> BlackBox's PostgreSQL
+                                                                     ^
+npm run deploy -> start one exact commit -> report the result -> API (port 4000)
+```
+
+`control-api/` runs both ports. The webhook port is the only one that may be public. The API has no login yet, so it is reachable only from this computer.
+
+## What a change is
+
+One change is the part of **one commit** that touches **one service** and has **one type**. A commit that edits Order's code and config becomes two changes that share a commit ID.
+
+| Type | Files |
+|---|---|
+| `docker` | `Dockerfile`, `.dockerignore`, Compose files |
+| `dependency` | `package.json`, `package-lock.json` |
+| `database` | Anything in `migrations/`, and `.sql` files |
+| `config` | `.env` and `.conf` files |
+| `code` | Everything else in the app |
+
+Files that affect the whole app, such as `compose.yaml`, belong to the service `shared`. Tests, documentation and files outside the app are ignored, and the push lists each one with a reason. `control-api/projects/demo-shop.json` holds the service folders and ignore rules.
+
+Each change stores its exact patch. Applying every patch in order to the starting version rebuilds the pushed version, which the tests check.
+
+A change has a number for people (`Change 3`) and an ID built from the repository, commit, service and type, so reading the same commit twice gives the same ID.
+
+## Reading a push
+
+1. The message is saved before any work starts, so a crash loses nothing.
+2. BlackBox fetches the repository into its own copy. The address comes from the project file, never from the message.
+3. It reads every commit after the last one it recorded. This also covers pushes missed while it was off.
+
+The first time, the starting version (the baseline) is the last commit shared with `main`.
+
+- **Force-push:** the push is marked `rewritten`. Changes it replaced are kept.
+- **Clean merge:** adds nothing beyond its commits.
+- **Merge with a conflict:** the resolution is stored with `replayable: false`, because it cannot be applied on its own.
+
+## Deployments
+
+A deployment records a commit, its result, and which changes it added to or removed from the running shop. Failed deployments do not count as live. BlackBox starts the commit from its own folder, `deploy/.live`, so uncommitted work is never deployed.
+
+# BlackBox: detection
+
+```
+engine (Python) -- every 60 s: browse, buy something --> shop -- traces --> Jaeger
+      |                                                                       |
+      |-- read the trace of that purchase <-----------------------------------'
+      v
+control API -- save the run -- same failure twice in a row? -- open or update one incident
+```
+
+## Traces
+
+A trace is the path of one request through the services, with timings. OpenTelemetry records it inside User, Order and Payment (`src/tracing.js`), and Jaeger stores and shows it at http://localhost:16686.
+
+The engine chooses the trace ID itself and sends it with the request, so it knows which trace to read afterwards. If Jaeger is off, the shop and the checks work as usual, only without traces. Jaeger keeps traces in memory, so BlackBox saves a summary with each test run.
+
+## Checks
+
+`engine/checks/demo-shop.json` lists requests and expected answers. The checks belong to BlackBox, not to the shop, so whoever repairs the shop cannot change them. The engine runs them in order and stops at the first failure.
+
+| Result | Meaning |
+|---|---|
+| `PASS` | Every answer was as expected |
+| `FAIL` | A wrong answer, a dropped connection, or no answer in time |
+| `INCONCLUSIVE` | The shop could not be reached at all, or a deployment was in progress |
+
+A shop that is completely stopped is therefore not reported as an incident.
+
+## Fingerprints
+
+A fingerprint is a short code for how a check failed, made from the app, check, step, kind of failure, HTTP status, error code and the names of wrong fields. IDs, times and messages are left out, because they differ every time. The trace is evidence only and never affects the fingerprint.
+
+## Incidents
+
+- **Open:** two failures in a row with the same fingerprint. After a first failure the engine looks again within 10 seconds.
+- **Update:** each further failure adds to the count. The database allows only one open incident per fingerprint.
+- **Close:** three passes in a row.
+- **Reopen:** the same failure returns within 10 minutes.
+
+`INCONCLUSIVE` runs count neither way.
+
+An incident shows the last run that passed, the first that failed, both traces, and the changes deployed in between. That includes failed deployments, which can leave the shop half replaced. It lists suspects; it does not name the cause.
+
+Runs that no incident needs are deleted after 7 days.

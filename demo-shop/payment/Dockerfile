@@ -10,4 +10,4 @@ COPY src ./src
 COPY migrations ./migrations
 
 USER node
-CMD ["node", "src/server.js"]
+CMD ["node", "--require", "./src/tracing.js", "src/server.js"]

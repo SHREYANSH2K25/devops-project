@@ -1,0 +1,86 @@
+name: blackbox
+
+services:
+  # Separate from the shop's PostgreSQL, so breaking or resetting the shop never
+  # touches BlackBox's records.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: blackbox
+      POSTGRES_PASSWORD: ${BLACKBOX_DB_PASSWORD:?Copy .env.example to .env first}
+      POSTGRES_DB: blackbox
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${BLACKBOX_DB_PORT:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U blackbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    restart: unless-stopped
+
+  control-api:
+    build: ../control-api
+    environment:
+      PGHOST: postgres
+      PGDATABASE: blackbox
+      PGUSER: blackbox
+      PGPASSWORD: ${BLACKBOX_DB_PASSWORD}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Copy .env.example to .env first}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - repositories:/data
+    ports:
+      # The API has no login yet, so it must stay on this computer.
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+      # The only port a tunnel may expose.
+      - "127.0.0.1:${WEBHOOK_PORT:-4001}:4001"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4000/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    init: true
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Stores traces in memory. BlackBox keeps its own summary of the ones it needs.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger.yaml:/etc/jaeger/config.yaml:ro
+    ports:
+      - "127.0.0.1:16686:16686" # web page
+      - "127.0.0.1:4318:4318" # receives traces from the shop
+    mem_limit: 256m
+    restart: unless-stopped
+
+  engine:
+    build: ../engine
+    environment:
+      CONTROL_API_URL: http://control-api:4000
+      JAEGER_URL: http://jaeger:16686
+      SHOP_URL: http://host.docker.internal:${SHOP_PORT:-8080}
+      CHECK_INTERVAL_SECONDS: ${CHECK_INTERVAL_SECONDS:-60}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      control-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    init: true
+    mem_limit: 256m
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  repositories:
