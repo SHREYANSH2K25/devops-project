@@ -80,8 +80,12 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | `GET /deployments`, `GET /deployments/:id` | Deployments; a single one lists its changes |
 | `POST /deployments` | Start recording: `{ commit, allowOlder }` |
 | `POST /deployments/:id/finish` | Report the result: `{ status, error }` |
+| `GET /incidents` | Incidents |
+| `GET /incidents/:id` | One incident with its suspect changes, last good run and first failed run |
+| `GET /test-runs` | Results of the checks |
+| `POST /test-runs` | Used by the engine to report a result |
 
-`npm run deploy` uses the last two. You rarely need to call them yourself.
+`npm run deploy` and the engine use the `POST` addresses. You rarely need to call them yourself.
 
 | Status | Code | Meaning |
 |---|---|---|

@@ -13,6 +13,8 @@ x-node-service: &node-service
     interval: 3s
     timeout: 5s
     retries: 20
+  # Traces go to Jaeger, which runs with BlackBox and not with the shop.
+  extra_hosts: ["host.docker.internal:host-gateway"]
   init: true
   mem_limit: 256m
   restart: unless-stopped

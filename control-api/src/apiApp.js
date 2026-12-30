@@ -15,13 +15,41 @@ const deploymentResult = z.object({
   error: z.string().max(5000).optional(),
 });
 
+const span = z.object({
+  service: z.string(),
+  operation: z.string(),
+  startMs: z.number(),
+  durationMs: z.number(),
+  error: z.boolean(),
+});
+const testRun = z
+  .object({
+    result: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE']),
+    startedAt: z.iso.datetime({ offset: true }),
+    durationMs: z.number().int().nonnegative(),
+    reason: z.string().max(500).nullish(),
+    failure: z
+      .object({ fingerprint: z.string().min(1).max(100), summary: z.string().min(1).max(500) })
+      .nullish(),
+    trace: z
+      .object({
+        id: z.string().regex(/^[0-9a-f]{32}$/),
+        services: z.array(z.string()),
+        spans: z.array(span).max(100),
+      })
+      .nullish(),
+  })
+  .refine((r) => (r.result === 'FAIL') === Boolean(r.failure), {
+    message: 'Only a FAIL has a failure, and it always has one',
+  });
+
 const CHANGE = `id, number, push_id AS "pushId", commit_sha AS "commit", commit_message AS "message",
   committed_at AS "committedAt", service, type, files, replayable`;
 const PUSH = `id, source, base_sha AS "base", head_sha AS "head", rewritten,
   created_at AS "createdAt"`;
 
 // Has no login yet, so it must only be reachable from this computer.
-function createApiApp({ db, project, projectId, tracker, deployments, logger }) {
+function createApiApp({ db, project, projectId, tracker, deployments, incidents, logger }) {
   const changeFilter = z.object({
     service: z.enum([...project.services, SHARED]).optional(),
     type: z.enum(['code', 'config', 'database', 'dependency', 'docker']).optional(),
@@ -86,6 +114,13 @@ function createApiApp({ db, project, projectId, tracker, deployments, logger }) 
     const { id } = validate(idParams, req.params);
     res.json(await deployments.finish(id, validate(deploymentResult, req.body)));
   });
+
+  app.post('/test-runs', async (req, res) =>
+    res.status(201).json(await incidents.record(validate(testRun, req.body))));
+  app.get('/test-runs', async (req, res) => res.json(await incidents.listRuns()));
+  app.get('/incidents', async (req, res) => res.json(await incidents.list()));
+  app.get('/incidents/:id', async (req, res) =>
+    res.json(await incidents.find(validate(idParams, req.params).id)));
 
   app.use(notFound);
   app.use(errorHandler);

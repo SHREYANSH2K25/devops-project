@@ -95,3 +95,48 @@ The first time, the starting version (the baseline) is the last commit shared wi
 ## Deployments
 
 A deployment records a commit, its result, and which changes it added to or removed from the running shop. Failed deployments do not count as live. BlackBox starts the commit from its own folder, `deploy/.live`, so uncommitted work is never deployed.
+
+# BlackBox: detection
+
+```
+engine (Python) -- every 60 s: browse, buy something --> shop -- traces --> Jaeger
+      |                                                                       |
+      |-- read the trace of that purchase <-----------------------------------'
+      v
+control API -- save the run -- same failure twice in a row? -- open or update one incident
+```
+
+## Traces
+
+A trace is the path of one request through the services, with timings. OpenTelemetry records it inside User, Order and Payment (`src/tracing.js`), and Jaeger stores and shows it at http://localhost:16686.
+
+The engine chooses the trace ID itself and sends it with the request, so it knows which trace to read afterwards. If Jaeger is off, the shop and the checks work as usual, only without traces. Jaeger keeps traces in memory, so BlackBox saves a summary with each test run.
+
+## Checks
+
+`engine/checks/demo-shop.json` lists requests and expected answers. The checks belong to BlackBox, not to the shop, so whoever repairs the shop cannot change them. The engine runs them in order and stops at the first failure.
+
+| Result | Meaning |
+|---|---|
+| `PASS` | Every answer was as expected |
+| `FAIL` | A wrong answer, a dropped connection, or no answer in time |
+| `INCONCLUSIVE` | The shop could not be reached at all, or a deployment was in progress |
+
+A shop that is completely stopped is therefore not reported as an incident.
+
+## Fingerprints
+
+A fingerprint is a short code for how a check failed, made from the app, check, step, kind of failure, HTTP status, error code and the names of wrong fields. IDs, times and messages are left out, because they differ every time. The trace is evidence only and never affects the fingerprint.
+
+## Incidents
+
+- **Open:** two failures in a row with the same fingerprint. After a first failure the engine looks again within 10 seconds.
+- **Update:** each further failure adds to the count. The database allows only one open incident per fingerprint.
+- **Close:** three passes in a row.
+- **Reopen:** the same failure returns within 10 minutes.
+
+`INCONCLUSIVE` runs count neither way.
+
+An incident shows the last run that passed, the first that failed, both traces, and the changes deployed in between. That includes failed deployments, which can leave the shop half replaced. It lists suspects; it does not name the cause.
+
+Runs that no incident needs are deleted after 7 days.
