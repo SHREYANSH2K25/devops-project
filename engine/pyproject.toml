@@ -1,6 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["docker: starts real sandboxes, so Docker Desktop must be running"]
 
 [tool.ruff]
 line-length = 100

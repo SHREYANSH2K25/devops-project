@@ -84,8 +84,13 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | `GET /incidents/:id` | One incident with its suspect changes, last good run and first failed run |
 | `GET /test-runs` | Results of the checks |
 | `POST /test-runs` | Used by the engine to report a result |
+| `POST /experiments` | Test a combination, or get its saved result: `{ incidentId, changes, services, checksHash }` |
+| `GET /experiments` | Experiments |
+| `GET /experiments/:id?incident=1` | One experiment. With `incident`, it includes `result` |
+| `POST /experiments/:id/start`, `POST /experiments/:id/finish` | Used by the worker |
+| `GET /commits/:sha/source` | The app's files at a good version, as a tar file. Used by the worker |
 
-`npm run deploy` and the engine use the `POST` addresses. You rarely need to call them yourself.
+`npm run deploy`, `npm run experiment`, the engine and the worker use the `POST` addresses. You rarely need to call them yourself.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -94,6 +99,26 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | 409 | `commit_not_recorded` | BlackBox has not read this commit |
 | 409 | `would_remove_changes` | The version lacks changes that are live now |
 | 409 | `deployment_running`, `deployment_finished` | Another one is running, or this one is already over |
+| 409 | `experiment_finished` | A finished experiment is read-only |
+| 422 | `no_good_version` | The incident has no earlier pass to start from |
+| 422 | `change_not_found`, `already_in_base` | The change does not exist, or the good version already has it |
+| 422 | `not_replayable` | The change resolves a merge conflict and cannot be applied alone |
+| 422 | `service_missing` | A changed service was left out of `services` |
+| 503 | `queue_unavailable` | Redis cannot be reached |
+
+## Experiments
+
+`changes` holds change numbers in any order. An empty list tests the good version alone. `services` lists the services that run for real; an empty list means the entire app. `checksHash` identifies the check files, so results are not reused after the checks change.
+
+An experiment stores what happened (`outcome`: `passed`, `failed` or `unclear`). `result` compares that with one incident:
+
+| `result` | When |
+|---|---|
+| `PASS` | All checks passed |
+| `FAIL` | It failed with the incident's fingerprint |
+| `INCONCLUSIVE` | A different failure, a clash, a broken build, a time limit or a BlackBox problem |
+
+`retryable: true` means asking again starts a new experiment.
 
 ## Webhook
 

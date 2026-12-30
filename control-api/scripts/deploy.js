@@ -2,7 +2,7 @@
 //
 //   npm run deploy                              newest commit of the watched branch
 //   npm run deploy -- <commit>                  a chosen commit
-//   npm run deploy -- <commit> --allow-older    also if it lacks changes that are live
+//   npm run deploy -- <commit> allow-older      also if it lacks changes that are live
 //
 // It runs from its own copy of the files in deploy/.live, so unsaved or
 // uncommitted work in your folder never ends up in a deployment.
@@ -41,8 +41,8 @@ function startShop() {
 
 runScript(async () => {
   const args = process.argv.slice(2);
-  const allowOlder = args.includes('--allow-older');
-  const wanted = args.find((a) => !a.startsWith('--'));
+  const allowOlder = args.includes('allow-older') || args.includes('--allow-older');
+  const wanted = args.find((a) => a !== 'allow-older' && !a.startsWith('--'));
 
   const { head } = await call('POST', '/sync');
   await git(ROOT, 'fetch', '--quiet', 'origin', project.trackedBranch);

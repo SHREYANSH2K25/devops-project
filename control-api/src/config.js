@@ -9,6 +9,8 @@ const schema = z.object({
     .string()
     .min(20)
     .refine((s) => !s.startsWith('replace-me'), 'Replace the example secret in deploy/.env'),
+  REDIS_HOST: z.string().default('redis'),
+  REDIS_PORT: port.default(6379),
   DATA_DIR: z.string().default('/data'),
   PROJECT_FILE: z.string().default(path.join(__dirname, '..', 'projects', 'demo-shop.json')),
 });
@@ -20,6 +22,7 @@ function loadConfig(env) {
     apiPort: v.API_PORT,
     webhookPort: v.WEBHOOK_PORT,
     webhookSecret: v.GITHUB_WEBHOOK_SECRET,
+    redis: { host: v.REDIS_HOST, port: v.REDIS_PORT },
     dataDir: v.DATA_DIR,
     projectFile: v.PROJECT_FILE,
   };

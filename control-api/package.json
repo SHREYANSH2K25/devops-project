@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "test": "jest --maxWorkers=4",
     "sync": "node scripts/sync.js",
-    "deploy": "node scripts/deploy.js"
+    "deploy": "node scripts/deploy.js",
+    "experiment": "node scripts/experiment.js"
   },
   "jest": {
     "testEnvironment": "node",
@@ -19,7 +20,9 @@
     "testTimeout": 30000
   },
   "dependencies": {
+    "bullmq": "^6.9.10",
     "express": "^5.3.0",
+    "ioredis": "^6.2.0",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "pino": "^10.4.0",

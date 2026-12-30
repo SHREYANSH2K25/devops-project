@@ -3,6 +3,7 @@ const request = require('supertest');
 const { createApiApp } = require('../src/apiApp');
 const { createDb } = require('../src/db');
 const { createDeployments } = require('../src/deployments');
+const { createExperiments } = require('../src/experiments');
 const { createIncidents } = require('../src/incidents');
 const { createLogger } = require('../src/logger');
 const { createTracker, ensureProject } = require('../src/tracker');
@@ -21,8 +22,11 @@ async function startBlackBox() {
   const tracker = createTracker({ db, repo, project, projectId, logger });
   const deployments = createDeployments({ db, repo, projectId });
   const incidents = createIncidents({ db, projectId, logger });
+  const queued = [];
+  const queue = { enqueue: async (id) => { queued.push(id); } };
+  const experiments = createExperiments({ db, repo, project, projectId, queue, logger });
   const shared = { db, project, projectId, tracker, logger };
-  const api = createApiApp({ ...shared, deployments, incidents });
+  const api = createApiApp({ ...shared, deployments, incidents, experiments });
   const webhook = createWebhookApp({ ...shared, secret: SECRET });
 
   const pushPayload = (after, changes = {}) => ({
@@ -46,7 +50,7 @@ async function startBlackBox() {
   }
 
   return {
-    ...t, db, projectId, tracker, api: request(api), pushPayload, deliver,
+    ...t, db, queue, queued, experiments, projectId, tracker, api: request(api), pushPayload, deliver,
     async changes() {
       return (await request(api).get('/changes')).body.reverse();
     },
