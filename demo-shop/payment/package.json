@@ -1,6 +1,7 @@
 {
   "name": "demo-shop-payment",
   "version": "1.0.0",
+  "description": "Takes payments for the demo shop",
   "private": true,
   "main": "src/server.js",
   "engines": {
