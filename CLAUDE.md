@@ -6,7 +6,7 @@ Final-year BTech project, built by a student who knows React, Node.js, Express a
 
 ## Current status
 
-Phase: 5 (cause finder), not started yet. Phases 1 (demo shop), 2 (change tracking), 3 (detection) and 4 (sandbox) are finished and tested. Update this line when a phase is finished.
+Phase: 6 (AI agents), not started yet. Phases 1 (demo shop), 2 (change tracking), 3 (detection), 4 (sandbox) and 5 (cause finder) are finished and tested. Update this line when a phase is finished.
 
 ## Build order
 
@@ -18,7 +18,7 @@ Work on the current phase only. Don't start a later phase unless asked.
 | 2 Change tracking | GitHub webhook, change types and IDs, deployment records | A push appears as separate changes on the right services |
 | 3 Detection | OpenTelemetry, Jaeger, scheduled tests, fingerprints | Breaking checkout opens one incident, not fifty |
 | 4 Sandbox | Build any combination, fresh database, stubs, cleanup | "Good version + changes 3 and 6" runs, then disappears |
-| 5 Cause finder | git bisect, delta debugging, narrowing, widening | It finds a planted pair of changes from the command line |
+| 5 Cause finder | Halving (like git bisect), delta debugging, narrowing, widening | It finds a planted pair of changes from the command line |
 | 6 AI agents | Three-stage check, one fixer, then three plus a reviewer, release, rollback | It repairs a planted failure without help and rejects a bad fix |
 | 7 Dashboard | Timeline, service graph, live experiments, report, login | A friend can follow an investigation unaided |
 | 8 DevOps | GitHub Actions, Prometheus, Grafana, S3, kind | The same investigation works on Docker and kind |
@@ -57,7 +57,7 @@ Don't add these: Kafka, Neo4j, Terraform, MinIO, a GitHub App, confidence scores
 2. A scheduled test fails and opens an incident with a fingerprint.
 3. Compare the failed trace with an older good trace. Keep changes to services seen in either.
 4. Reproduce it in a small sandbox: the good version passes and all suspects together fail with the same fingerprint. If not, add more services.
-5. Search with git bisect (one plain line of commits) or delta debugging (everything else). Run independent combinations in parallel.
+5. Search by halving, like git bisect (one plain line of commits) or delta debugging (everything else). Run independent combinations in parallel.
 6. Confirm the guilty set once in the entire app.
 7. Restore the last good version if safe. Three fixer agents then try different fixes, and a reviewer rejects risky ones.
 8. Test each fix alone, with its neighbours, then in the entire app. The smallest passing fix wins. If all fail, start another round, up to 5.
@@ -131,6 +131,7 @@ npm run deploy                       start the newest commit of shop-live and re
 npm run deploy -- <commit>           a chosen commit; add allow-older to go back
 npm run experiment -- 18 19          test the good version plus these changes; needs the worker
 npm run experiment -- 18 only=order       unchanged services become stand-ins
+npm run investigate -- 2             find the cause of incident 2; needs the worker
 ngrok http 4001                      receive pushes from GitHub; never expose 4000
 ```
 
@@ -141,7 +142,7 @@ py -3.12 -m venv .venv                                         first time only
 .venv\Scripts\python -m pip install -r requirements-dev.txt    first time only
 .venv\Scripts\python -m pytest -m "not docker"                 fast tests
 .venv\Scripts\python -m pytest                                 all tests, starts real sandboxes
-.venv\Scripts\python -m blackbox_engine.worker                 run experiments, in its own terminal
+.venv\Scripts\python -m blackbox_engine.worker                 run experiments and investigations, in its own terminal
 .venv\Scripts\ruff check .
 ```
 

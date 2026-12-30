@@ -88,9 +88,13 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | `GET /experiments` | Experiments |
 | `GET /experiments/:id?incident=1` | One experiment. With `incident`, it includes `result` |
 | `POST /experiments/:id/start`, `POST /experiments/:id/finish` | Used by the worker |
+| `POST /investigations` | Find the cause of an incident, or get the one already found: `{ incidentId, checksHash }` |
+| `GET /investigations` | Investigations |
+| `GET /investigations/:id` | One investigation with its experiments and answer |
+| `POST /investigations/:id/start`, `.../experiments`, `.../finish` | Used by the worker |
 | `GET /commits/:sha/source` | The app's files at a good version, as a tar file. Used by the worker |
 
-`npm run deploy`, `npm run experiment`, the engine and the worker use the `POST` addresses. You rarely need to call them yourself.
+`npm run deploy`, `npm run experiment`, `npm run investigate`, the engine and the worker use the `POST` addresses. You rarely need to call them yourself.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -99,7 +103,8 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | 409 | `commit_not_recorded` | BlackBox has not read this commit |
 | 409 | `would_remove_changes` | The version lacks changes that are live now |
 | 409 | `deployment_running`, `deployment_finished` | Another one is running, or this one is already over |
-| 409 | `experiment_finished` | A finished experiment is read-only |
+| 409 | `experiment_finished`, `investigation_finished` | It is finished and read-only |
+| 409 | `try_again` | An investigation finished at that very moment |
 | 422 | `no_good_version` | The incident has no earlier pass to start from |
 | 422 | `change_not_found`, `already_in_base` | The change does not exist, or the good version already has it |
 | 422 | `not_replayable` | The change resolves a merge conflict and cannot be applied alone |
@@ -119,6 +124,19 @@ An experiment stores what happened (`outcome`: `passed`, `failed` or `unclear`).
 | `INCONCLUSIVE` | A different failure, a clash, a broken build, a time limit or a BlackBox problem |
 
 `retryable: true` means asking again starts a new experiment.
+
+## Investigations
+
+`outcome` is `found`, `not_proven` or `not_reproduced`, and `summary` says why. `report` holds change numbers:
+
+| Field | Meaning |
+|---|---|
+| `guilty` | The cause. If the outcome is `not_proven`, the smallest group seen to fail so far |
+| `unsure` | Guilty changes that could not be left out, because that was `INCONCLUSIVE` |
+| `ruledOut` | Changes that were not tested, with the reason |
+| `services` | The services that ran for real during the search; empty means the entire app |
+
+There is one investigation per incident at a time. A cause that was found is final; after any other outcome, asking again starts a new investigation.
 
 ## Webhook
 

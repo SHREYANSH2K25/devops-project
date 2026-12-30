@@ -1,3 +1,5 @@
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -28,6 +30,17 @@ function loadSettings() {
   }
 }
 
+// Must match checks_hash() in engine/blackbox_engine/worker.py.
+function checksHash() {
+  const hash = createHash('sha256');
+  for (const folder of ['checks', 'apps']) {
+    hash.update(readFileSync(path.join(ROOT, 'engine', folder, 'demo-shop.json')));
+  }
+  return hash.digest('hex');
+}
+
+const wait = () => new Promise((resolve) => { setTimeout(resolve, 2000); });
+
 // Runs a command-line script and prints errors without a stack trace.
 function runScript(main) {
   Promise.resolve()
@@ -39,4 +52,4 @@ function runScript(main) {
     });
 }
 
-module.exports = { ROOT, call, runScript };
+module.exports = { ROOT, call, checksHash, runScript, wait };

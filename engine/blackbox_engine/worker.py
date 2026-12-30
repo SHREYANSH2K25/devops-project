@@ -1,4 +1,6 @@
-"""Takes experiments from the queue and runs them. Start with: python -m blackbox_engine.worker
+"""Takes experiments and investigations from the queue and runs them.
+
+Start with: python -m blackbox_engine.worker
 
 It runs directly on this computer and not in a container, because it has to start
 containers itself.
@@ -19,6 +21,7 @@ import httpx
 from bullmq import Worker
 
 from . import docker_tools
+from .investigate import Investigator
 from .outcome import Outcome
 from .sandbox import FOLDER, Sandboxes
 
@@ -120,34 +123,47 @@ def clean_up(client) -> None:
         log.info("Removed %s leftovers of earlier sandboxes", removed)
 
 
+def start_worker(name: str, handler, options: dict) -> Worker:
+    async def process(job, token):
+        await handler.handle(job.data["id"])
+
+    worker = Worker(name, process, options)
+    worker.on("failed", lambda job, err: log.error("Job failed: %s", err))
+    worker.on("error", lambda err, *_: log.error("Queue problem: %s", err))
+    return worker
+
+
 async def serve(client) -> None:
     env = {**read_env_file(ENV_FILE), **os.environ}
+    app = json.loads(APP_FILE.read_text(encoding="utf-8"))
+    at_once = int(env.get("SANDBOXES_AT_ONCE", "1"))
     sandboxes = Sandboxes(
         client,
-        json.loads(APP_FILE.read_text(encoding="utf-8")),
+        app,
         json.loads(CHECKS_FILE.read_text(encoding="utf-8")),
     )
     api_url = f"http://127.0.0.1:{env.get('API_PORT', '4000')}"
     async with httpx.AsyncClient(base_url=api_url, timeout=60) as api:
-        runner = ExperimentRunner(api, sandboxes, checks_hash())
-
-        async def process(job, token):
-            await runner.handle(job.data["experimentId"])
-
+        jobs = {
+            "experiments": (ExperimentRunner(api, sandboxes, checks_hash()), at_once),
+            # Mostly waits for its experiments, so it needs no place among them.
+            "investigations": (Investigator(api, set(app["stubs"]), checks_hash(), at_once), 1),
+        }
         options = {
             "connection": {"host": "127.0.0.1", "port": int(env.get("REDIS_PORT", "6380"))},
-            "concurrency": int(env.get("SANDBOXES_AT_ONCE", "1")),
-            # The control API itself counts how often an experiment stopped the worker.
+            # The control API itself counts how often a job stopped the worker.
             "maxStalledCount": 10,
         }
-        worker = Worker("experiments", process, options)
-        worker.on("failed", lambda job, err: log.error("Job failed: %s", err))
-        worker.on("error", lambda err, *_: log.error("Queue problem: %s", err))
+        workers = [
+            start_worker(name, handler, {**options, "concurrency": concurrency})
+            for name, (handler, concurrency) in jobs.items()
+        ]
         log.info("Waiting for experiments. Press Ctrl+C to stop.")
         try:
             await asyncio.Event().wait()
         finally:
-            await worker.close(force=True)
+            for worker in workers:
+                await worker.close(force=True)
 
 
 def main() -> None:

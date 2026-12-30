@@ -70,6 +70,8 @@ Run these from `control-api/`. BlackBox must be running, except for `lint`.
 | `npm run experiment -- 18 only=order` | Run only Order for real and replace the other unchanged services |
 | `npm run experiment -- 18 incident=1` | Compare with this incident instead of the newest |
 | `npm run experiment -- 18 log` | Also print the end of the app's logs |
+| `npm run investigate` | Find the cause of the newest incident |
+| `npm run investigate -- 1` | Find the cause of a chosen incident |
 
 Options are plain words such as `only=order`, because PowerShell does not pass `--only` on to the script. Join several services with a plus: `only=order+payment`.
 
@@ -95,13 +97,13 @@ The complete run starts real sandboxes, so Docker Desktop must be running.
 
 ## Worker
 
-The worker runs experiments. It is a normal program on your computer, in its own terminal, because it has to start containers. From `engine/`, with BlackBox running:
+The worker runs experiments and investigations. It is a normal program on your computer, in its own terminal, because it has to start containers. From `engine/`, with BlackBox running:
 
 ```powershell
 .venv\Scripts\python -m blackbox_engine.worker
 ```
 
-Stop it with Ctrl+C. If it is killed in the middle, start it again: it removes what was left behind and repeats the interrupted experiment, which can take about 90 seconds to begin. Restart it after changing anything in `engine/`.
+Stop it with Ctrl+C. If it is killed in the middle, start it again: it removes what was left behind and continues with the interrupted work, which can take about 90 seconds to begin. Restart it after changing anything in `engine/`.
 
 One sandbox runs at a time. `SANDBOXES_AT_ONCE` in `deploy/.env` raises that; each one uses up to 1 GB of memory.
 
