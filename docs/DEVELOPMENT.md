@@ -72,6 +72,8 @@ Run these from `control-api/`. BlackBox must be running, except for `lint`.
 | `npm run experiment -- 18 log` | Also print the end of the app's logs |
 | `npm run investigate` | Find the cause of the newest incident |
 | `npm run investigate -- 1` | Find the cause of a chosen incident |
+| `npm run repair` | Ask AI for fixes of the newest incident and test them. **Costs money** |
+| `npm run repair -- 1` | The same for a chosen incident |
 
 Options are plain words such as `only=order`, because PowerShell does not pass `--only` on to the script. Join several services with a plus: `only=order+payment`.
 
@@ -97,7 +99,7 @@ The complete run starts real sandboxes, so Docker Desktop must be running.
 
 ## Worker
 
-The worker runs experiments and investigations. It is a normal program on your computer, in its own terminal, because it has to start containers. From `engine/`, with BlackBox running:
+The worker runs experiments, investigations and repairs. It is a normal program on your computer, in its own terminal, because it has to start containers. From `engine/`, with BlackBox running:
 
 ```powershell
 .venv\Scripts\python -m blackbox_engine.worker
@@ -106,6 +108,17 @@ The worker runs experiments and investigations. It is a normal program on your c
 Stop it with Ctrl+C. If it is killed in the middle, start it again: it removes what was left behind and continues with the interrupted work, which can take about 90 seconds to begin. Restart it after changing anything in `engine/`.
 
 One sandbox runs at a time. `SANDBOXES_AT_ONCE` in `deploy/.env` raises that; each one uses up to 1 GB of memory.
+
+## AI access
+
+Only `npm run repair` uses AI. It needs a [Claude Console](https://platform.claude.com) account with credit, and one of these:
+
+- `ant auth login`, with the [ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
+- a key as `ANTHROPIC_API_KEY` in `deploy/.env`; restart the worker afterwards
+
+`AI_LIMIT_PER_REPAIR_USD` and `AI_LIMIT_TOTAL_USD` in `deploy/.env` limit the costs. After changing them, run `docker compose up --wait` in `deploy/`. The tests use a pretend API and cost nothing.
+
+## Look around
 
 To see whether anything was left behind (it should list nothing while no experiment runs):
 

@@ -36,3 +36,9 @@
 | 32 | The small group stays the same during one search. | Results can only be compared if they come from the same setup. |
 | 33 | Investigations start only by command. | A sandbox needs memory on this computer, so you choose when. |
 | 34 | On Windows the worker looks for `docker.exe`, not `docker`. | A file named `docker` that is not a program can come first in the path. |
+| 35 | Claude Opus 5.6 through the official `anthropic` package. | One small dependency. The model needs 30 days of data retention at Anthropic. |
+| 36 | The AI gets all files it needs in one message and has no tools. | The shop is small, and an AI without tools cannot do harm by itself. |
+| 37 | The repair rules are not part of the check files. | Changing a rule must not make saved experiment results invalid. |
+| 38 | The highest possible price is set aside before each AI call. | Checking only afterwards could pass the limit, above all when calls run together. |
+| 39 | A declined request is not sent to a second model. | A second model would double the price to set aside. The next round asks again. |
+| 40 | If a fixed service's own tests give no clear answer, the fix cannot pass. | Otherwise a fix that makes the tests hang would win. |

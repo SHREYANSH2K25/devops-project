@@ -134,6 +134,7 @@ def test_a_later_round_learns_from_the_earlier_ones():
     assert one.tasks[0].earlier == [] and one.tasks[0].guilty[0]["patch"] == "guilty patch"
     [failed, refused] = one.tasks[1].earlier
     assert (failed["result"], failed["log"]) == ("FAIL", "end log")
+    assert "+PAYMENT_TIMEOUT_MS=2500" in failed["patch"] and refused["patch"] is None
     assert refused["result"] == "REFUSED" and "must not change tests" in refused["summary"]
 
 

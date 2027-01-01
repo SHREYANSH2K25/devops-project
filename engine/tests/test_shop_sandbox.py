@@ -18,8 +18,11 @@ REPO = Path(__file__).parent.parent.parent
 SCENARIOS = REPO / "demo-shop" / "scenarios"
 
 
-def broken_shop(folder, *scenarios):
-    """The shop from this repository plus planted changes, as a tar file."""
+def broken_shop(folder, *scenarios, sorted_products=False):
+    """The shop from this repository plus planted changes, as a tar file.
+
+    Sorting the products breaks one of Order's own tests, but not the checkout.
+    """
     # Without this setting, Git on Windows would change the line endings.
     command = ["git", "-c", "core.autocrlf=false", "archive", "--format=tar", "HEAD", "demo-shop"]
     source = subprocess.run(command, cwd=REPO, capture_output=True, check=True).stdout
@@ -27,6 +30,11 @@ def broken_shop(folder, *scenarios):
     for name in scenarios:
         patch = (SCENARIOS / f"{name}.patch").read_bytes()
         workspace.apply_patch(folder / "base" / "demo-shop", 0, patch)
+    if sorted_products:
+        file = folder / "base" / "demo-shop" / "order" / "src" / "products.js"
+        code = file.read_bytes()
+        assert code.count(b"ORDER BY id") == 1
+        file.write_bytes(code.replace(b"ORDER BY id", b"ORDER BY name, id"))
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w") as tar:
         tar.add(folder / "base" / "demo-shop", arcname="demo-shop")

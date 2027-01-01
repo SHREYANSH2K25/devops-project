@@ -92,9 +92,16 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | `GET /investigations` | Investigations |
 | `GET /investigations/:id` | One investigation with its experiments and answer |
 | `POST /investigations/:id/start`, `.../experiments`, `.../finish` | Used by the worker |
-| `GET /commits/:sha/source` | The app's files at a good version, as a tar file. Used by the worker |
+| `POST /repairs` | Repair an incident whose cause is known, or get the repair that already found a fix: `{ incidentId }`. **This can spend money on AI** |
+| `GET /repairs` | Repairs |
+| `GET /repairs/:id` | One repair with its fixes, test stages and cost |
+| `GET /fixes/:id/patch` | A fix as a patch |
+| `GET /spending` | AI costs so far and the limits, in millionths of a dollar |
+| `POST /repairs/:id/start`, `.../fixes`, `.../ai-calls`, `.../finish` | Used by the worker |
+| `POST /fixes/:id/finish`, `POST /ai-calls/:id/finish` | Used by the worker |
+| `GET /commits/:sha/source` | The app's files at a good version, or at one being repaired, as a tar file. Used by the worker |
 
-`npm run deploy`, `npm run experiment`, `npm run investigate`, the engine and the worker use the `POST` addresses. You rarely need to call them yourself.
+`npm run deploy`, `npm run experiment`, `npm run investigate`, `npm run repair`, the engine and the worker use the `POST` addresses. You rarely need to call them yourself.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -103,8 +110,11 @@ Base address: `http://localhost:4000`, only from this computer. Errors use the s
 | 409 | `commit_not_recorded` | BlackBox has not read this commit |
 | 409 | `would_remove_changes` | The version lacks changes that are live now |
 | 409 | `deployment_running`, `deployment_finished` | Another one is running, or this one is already over |
-| 409 | `experiment_finished`, `investigation_finished` | It is finished and read-only |
-| 409 | `try_again` | An investigation finished at that very moment |
+| 402 | `spending_limit` | The next AI call could pass a spending limit |
+| 409 | `experiment_finished`, `investigation_finished`, `repair_finished`, `fix_finished` | It is finished and read-only |
+| 409 | `cause_unknown` | The cause of the incident has not been found yet |
+| 409 | `fix_exists`, `fix_not_passed`, `call_not_open` | The worker reported something that does not fit what is stored |
+| 409 | `try_again` | An investigation or repair finished at that very moment |
 | 422 | `no_good_version` | The incident has no earlier pass to start from |
 | 422 | `change_not_found`, `already_in_base` | The change does not exist, or the good version already has it |
 | 422 | `not_replayable` | The change resolves a merge conflict and cannot be applied alone |
@@ -137,6 +147,18 @@ An experiment stores what happened (`outcome`: `passed`, `failed` or `unclear`).
 | `services` | The services that ran for real during the search; empty means the entire app |
 
 There is one investigation per incident at a time. A cause that was found is final; after any other outcome, asking again starts a new investigation.
+
+## Repairs
+
+`outcome` is `fix_found`, `no_fix` or `stopped`, and `summary` says why. Each fix has a `result`:
+
+| `result` | When |
+|---|---|
+| `PASS` | It passed every stage |
+| `FAIL` | A test failed |
+| `INCONCLUSIVE` | The tests gave no clear answer. This never counts as a pass |
+| `REFUSED` | It broke a rule, or the AI gave no usable answer. It was not tested |
+| `NOT_NEEDED` | A smaller fix had already passed |
 
 ## Webhook
 

@@ -17,10 +17,12 @@ pytestmark = pytest.mark.docker
 RULES = json.loads((REPO / "engine" / "repairs" / "demo-shop.json").read_text("utf-8"))
 
 
+PLANTED = ("3-shorter-payment-timeout", "6-fraud-check")
+
+
 @pytest.fixture(scope="module")
 def shop(tmp_path_factory):
-    patches = ("3-shorter-payment-timeout", "6-fraud-check")
-    return broken_shop(tmp_path_factory.mktemp("shop"), *patches)
+    return broken_shop(tmp_path_factory.mktemp("shop"), *PLANTED)
 
 
 @pytest.fixture(scope="module")
@@ -29,9 +31,9 @@ def trials():
     return Trials(Sandboxes(docker_tools.connect(), app, checks), RULES)
 
 
-def attempt(trials, shop, *edits):
+def attempt(trials, shop, *edits, base="bad"):
     fix = make_fix(shop, "demo-shop", list(edits), RULES)
-    return asyncio.run(trials.run("test-fix", "bad", shop, fix, {"order", "payment"}))
+    return asyncio.run(trials.run("test-fix", base, shop, fix, {"order", "payment"}))
 
 
 def test_a_good_fix_passes_every_stage(trials, shop):
@@ -51,12 +53,15 @@ def test_a_timeout_that_is_still_too_short_fails_in_the_smallest_group(trials, s
     assert verdict.summary == "alone: checkout / place order: 504 payment_timeout"
 
 
-def test_a_fix_that_hides_the_error_fails_the_apps_own_tests(trials, shop):
-    """Calls a payment approved although nobody knows whether it was."""
+def test_a_fix_that_hides_the_error_fails_the_apps_own_tests(trials, tmp_path):
+    """Calls a payment approved although nobody knows whether it was. Another test, about the
+    order of the products, was already broken. That must not excuse the fix."""
+    shop = broken_shop(tmp_path, *PLANTED, sorted_products=True)
     edit = Edit("order/src/clients.js", "    } catch (err) {\n      const error = isTimeout(err)",
                 "    } catch (err) {\n      if (isTimeout(err)) return 'approved';\n"
                 "      const error = isTimeout(err)")  # fmt: skip
-    verdict = attempt(trials, shop, edit)
-    assert verdict.result == "FAIL"
-    assert verdict.summary == "alone, order's own tests: order's own tests failed"
-    assert "reports a payment that takes too long" in verdict.stages[0].outcome.log
+    verdict = attempt(trials, shop, edit, base="bad and sorted")
+    assert verdict.result == "FAIL" and "broke order's own tests: " in verdict.summary
+    assert "reports a payment that takes too long" in verdict.summary
+    assert "lists the products" not in verdict.summary
+    assert "lists the products" in verdict.stages[0].outcome.failed_tests

@@ -24,7 +24,11 @@ class NoSuggestion(Exception):
     """This author has no answer this time. Others may."""
 
 
-class SpendingLimit(Exception):
+class Stopped(Exception):
+    """No AI can be asked any more, so the repair ends. The message is shown to the user."""
+
+
+class SpendingLimit(Stopped):
     """The next AI call could cost more than allowed."""
 
 
@@ -103,8 +107,8 @@ class Repairer:
         try:
             async with asyncio.timeout(self.limits.seconds):
                 answer = await self.repair(repair)
-        except SpendingLimit as limit:
-            answer = {"outcome": "stopped", "summary": str(limit)}
+        except Stopped as reason:
+            answer = {"outcome": "stopped", "summary": str(reason)}
         except TimeoutError:
             summary = f"the limit of {self.limits.seconds / 60:g} minutes was reached"
             answer = {"outcome": "stopped", "summary": summary}
@@ -122,16 +126,16 @@ class Repairer:
         saved = repair["fixes"]  # from before a crash; an AI is never paid twice for one answer
         for number in range(1, self.limits.rounds + 1):
             earlier = [f for f in saved if f["round"] < number]
-            task = Task(incident["summary"], guilty, files, [self.lesson(f) for f in earlier])
+            task = Task(incident["summary"], guilty, files, [await self.lesson(f) for f in earlier])
             here = [f for f in saved if f["round"] == number]
-            here, limit = await self.collect(repair["id"], number, task, source, here)
+            here, stopped = await self.collect(repair["id"], number, task, source, here)
             winner = await self.test(repair, source, guilty, here, earlier)
             if winner:
                 by = f"fix {winner['id']} by {winner['author']} in round {number}"
                 summary = f"{by}: {winner['lines']} changed lines in {', '.join(winner['files'])}"
                 return {"outcome": "fix_found", "summary": summary, "fixId": winner["id"]}
-            if limit:
-                raise limit
+            if stopped:
+                raise stopped
             saved = [*earlier, *here]
         return {"outcome": "no_fix", "summary": f"no fix passed in {self.limits.rounds} rounds"}
 
@@ -147,14 +151,14 @@ class Repairer:
         # Save what was paid for before looking at what went wrong.
         for author, answer in zip(waiting, answers, strict=True):
             if isinstance(answer, BaseException):
-                # A spending limit is expected. Anything else must not be hidden by it.
-                if problem is None or isinstance(problem, SpendingLimit):
+                # Being stopped is expected. Anything else must not be hidden by it.
+                if problem is None or isinstance(problem, Stopped):
                     problem = answer
                 continue
             body = {"round": number, "author": author.name, **answer}
             reply = await self.api.post(f"/repairs/{repair}/fixes", json=body)
             found.append(reply.raise_for_status().json())
-        if problem and not isinstance(problem, SpendingLimit):
+        if problem and not isinstance(problem, Stopped):
             raise problem
         return found, problem
 
@@ -216,11 +220,13 @@ class Repairer:
                 break
         return verdict
 
-    def lesson(self, fix: dict) -> dict:
+    async def lesson(self, fix: dict) -> dict:
         """What the next round may learn from an attempt."""
         keep = ("author", "explanation", "files", "result", "summary")
         failed = [s for s in fix["stages"] if s["outcome"] == "failed"]
-        return {**{k: fix[k] for k in keep}, "log": failed[-1]["log"] if failed else None}
+        patch = None if fix["result"] == "REFUSED" else (await self.patch(fix)).decode()
+        log = failed[-1]["log"] if failed else None
+        return {**{k: fix[k] for k in keep}, "patch": patch, "log": log}
 
     async def get(self, path: str) -> httpx.Response:
         return (await self.api.get(path)).raise_for_status()

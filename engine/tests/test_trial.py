@@ -2,10 +2,11 @@ import asyncio
 
 from blackbox_engine.fixes import Fix
 from blackbox_engine.outcome import Outcome
+from blackbox_engine.sandbox import FAILED_TEST
 from blackbox_engine.trial import Trials
 
 PASSED = Outcome("passed", "ok")
-FAILED = Outcome("failed", "504", "fp")
+FAILED = Outcome("failed", "504", "fp", failed_tests=frozenset({"pays"}))
 UNCLEAR = Outcome("unclear", "could not record")
 RULES = {"ownTests": {"order": ["o"], "payment": ["p"]}, "database": {}}
 
@@ -53,10 +54,18 @@ def test_the_first_failure_ends_the_trial():
 
 
 def test_broken_own_tests_reject_a_fix_only_if_they_passed_before():
-    assert trial(Boxes(tests=FAILED)).result == "FAIL"
+    verdict = trial(Boxes(tests=FAILED))
+    assert verdict.result == "FAIL" and "broke order's own tests: pays" in verdict.summary
     boxes = Boxes(tests=FAILED, tests_before=[FAILED])
     assert trial(boxes).result == "PASS"
     assert boxes.calls[:2] == ["order after", "order before"]
+
+
+def test_one_test_that_was_already_broken_does_not_excuse_the_others():
+    both = Outcome("failed", "x", failed_tests=frozenset({"lists", "pays"}))
+    before = Outcome("failed", "x", failed_tests=frozenset({"lists"}))
+    verdict = trial(Boxes(tests=both, tests_before=[before]))
+    assert verdict.result == "FAIL" and verdict.summary.endswith("own tests: pays")
 
 
 def test_unclear_is_never_a_failure_and_never_a_pass():
@@ -75,3 +84,10 @@ def test_an_unclear_answer_about_the_tests_before_the_fix_is_not_remembered():
     trials, fix = Trials(boxes, RULES), Fix(b"patch", (), ("order",), 1)
     results = [asyncio.run(trials.run("1", "bad", b"", fix, set())).result for _ in range(2)]
     assert results == ["INCONCLUSIVE", "FAIL"]
+
+
+def test_reads_the_names_of_failed_tests():
+    jest = "FAIL test/a.test.js\n  ✓ works (3 ms)\n  ✕ pays (1.2 s)\n  ✕ lists (all) things\n"
+    assert FAILED_TEST.findall(jest) == ["pays", "lists (all) things"]
+    assert FAILED_TEST.findall("  ● Test suite failed to run\n") == ["Test suite failed to run"]
+    assert FAILED_TEST.findall("✔ adds (0.5ms)\n✖ removes (1.25ms)\n") == ["removes"]

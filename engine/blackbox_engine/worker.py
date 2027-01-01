@@ -1,4 +1,4 @@
-"""Takes experiments and investigations from the queue and runs them.
+"""Takes experiments, investigations and repairs from the queue and runs them.
 
 Start with: python -m blackbox_engine.worker
 
@@ -17,18 +17,23 @@ import socket
 import time
 from pathlib import Path
 
+import anthropic
 import httpx
 from bullmq import Worker
 
 from . import docker_tools
+from .claude_fixer import ClaudeFixer
 from .investigate import Investigator
 from .outcome import Outcome
+from .repair import Repairer
 from .sandbox import FOLDER, Sandboxes
+from .trial import Trials
 
 log = logging.getLogger("blackbox.worker")
 ENGINE = Path(__file__).parent.parent
 CHECKS_FILE = ENGINE / "checks" / "demo-shop.json"
 APP_FILE = ENGINE / "apps" / "demo-shop.json"
+REPAIRS_FILE = ENGINE / "repairs" / "demo-shop.json"
 ENV_FILE = ENGINE.parent / "deploy" / ".env"
 LOCK_PORT = 4790
 
@@ -144,11 +149,19 @@ async def serve(client) -> None:
         at_once=at_once,
     )
     api_url = f"http://127.0.0.1:{env.get('API_PORT', '4000')}"
+    rules = json.loads(REPAIRS_FILE.read_text(encoding="utf-8"))
+
+    def connect_to_claude():
+        # Without a key in deploy/.env, the package looks for a sign-in by `ant auth login`.
+        return anthropic.AsyncAnthropic(api_key=env.get("ANTHROPIC_API_KEY") or None)
+
+    fixers = [ClaudeFixer(connect_to_claude, rules)]
     async with httpx.AsyncClient(base_url=api_url, timeout=60) as api:
         jobs = {
             "experiments": (ExperimentRunner(api, sandboxes, checks_hash()), at_once),
             # Mostly waits for its experiments, so it needs no place among them.
             "investigations": (Investigator(api, set(app["stubs"]), checks_hash(), at_once), 1),
+            "repairs": (Repairer(api, Trials(sandboxes, rules), fixers), 1),
         }
         options = {
             "connection": {"host": "127.0.0.1", "port": int(env.get("REDIS_PORT", "6380"))},
@@ -159,7 +172,7 @@ async def serve(client) -> None:
             start_worker(name, handler, {**options, "concurrency": concurrency})
             for name, (handler, concurrency) in jobs.items()
         ]
-        log.info("Waiting for experiments. Press Ctrl+C to stop.")
+        log.info("Waiting for work. Press Ctrl+C to stop.")
         try:
             await asyncio.Event().wait()
         finally:
@@ -169,7 +182,8 @@ async def serve(client) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpx2"):  # the second belongs to the Claude package
+        logging.getLogger(name).setLevel(logging.WARNING)
     lock = only_one_worker()
     client = docker_tools.connect()
     clean_up(client)  # in case the last worker was killed

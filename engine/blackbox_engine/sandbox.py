@@ -29,6 +29,8 @@ RUN npm ci --no-audit --no-fund
 COPY . /app
 CMD ["sleep", "infinity"]
 """
+# How Jest and Node's test runner print a test that failed, or a file that could not run.
+FAILED_TEST = re.compile(r"^\s*[✕✖●] (.+?)(?: \(\d[\d.]* ?m?s\))?\s*$", re.MULTILINE)
 NETWORK_PROBLEM = re.compile(
     r"i/o timeout|TLS handshake|no such host|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENOTFOUND"
     r"|failed to resolve|toomanyrequests|Cannot connect to the Docker daemon|no space left",
@@ -95,14 +97,20 @@ class Sandboxes:
                 box.root / service, box.folder / "own-tests", self.app["composeVariables"], database
             )
             await box.start(None, keep={database["service"], TESTS}, stand_ins={TESTS: tests})
+            failed = []
             for _ in range(2):  # like the checks, a real failure repeats
                 code, output = await box.execute(TESTS, command)
                 log = output[-MAX_LOG:]
                 if code == 0:
                     return Outcome("passed", f"{service}'s own tests passed", log=log)
+                failed.append(frozenset(FAILED_TEST.findall(output)))
             await box.check_health({}, log)
-            summary = f"{service}'s own tests failed"
-            return Outcome("failed", summary, fingerprint="own-tests", log=log)
+            both = failed[0] & failed[1]
+            if not both:
+                raise Unclear(f"{service}'s own tests failed differently each time",
+                              retryable=True, log=log)
+            summary = f"{service}'s own tests failed: {', '.join(sorted(both))}"
+            return Outcome("failed", summary, "own-tests", log=log, failed_tests=both)
 
     async def test(self, label, source, patches, replaced) -> Outcome:
         async with Sandbox(self, label) as box:

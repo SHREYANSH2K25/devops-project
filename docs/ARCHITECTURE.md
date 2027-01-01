@@ -230,3 +230,37 @@ The answer is a smallest set in this sense: apart from such changes, leaving out
 An investigation uses at most 40 experiments and 60 minutes. It cannot test a change that was undone, or one that only resolves a merge conflict; the report lists those.
 
 After a crash, the search starts from the beginning, but finished experiments answer at once from their saved results. A finished investigation cannot be changed.
+
+# BlackBox: repair
+
+This part is being built. So far one AI suggests fixes, and the best one is stored but not released.
+
+```
+npm run repair -> control API -> queue (Redis) -> worker <-> Claude API
+                      ^                             |
+                      '--- fixes, results, costs ---'
+```
+
+1. **Suggest.** The AI gets the failure, the guilty changes, the shop's files and what went wrong with earlier fixes. It answers with edits. It has no tools: it cannot run commands, open files or use the internet.
+2. **Check the edits.** Plain code applies them and refuses any that break a rule in `engine/repairs/demo-shop.json`. A fix may change service code and settings and add migrations. It may not change tests, old migrations, packages or Docker files, or be too large.
+3. **Test.** The fix goes on top of the broken version and is tested in up to four stages. The first failure ends it.
+4. **Choose.** Smaller fixes are tested first, and the first that passes wins. If none does, the next round starts, up to 5 rounds or 90 minutes.
+
+| Stage | What runs |
+|---|---|
+| Own tests | The shop's own tests of each changed service. A test counts only if it passed before the fix |
+| Alone | The changed services, with stand-ins for the others |
+| With its neighbours | Also the services of the guilty changes |
+| Entire app | Everything. This one must pass |
+
+Stand-ins copy the **broken** version here. A stand-in without the slow fraud check would let a useless fix pass.
+
+## What is sent to the Claude API
+
+The failure, the patches and messages of the guilty changes, log endings of failed attempts, and the shop's service code, `config.env` settings, migrations and tests. Files whose name starts with a dot, such as `.env`, and the folder with the planted answers are never sent.
+
+## Spending limits
+
+Before each call, the worker asks the control API to set aside the highest price the call can have. If that could pass the limit per repair or in total, the answer is no. Afterwards the real price replaces it. If a call breaks off, the highest price stays counted, so BlackBox can count too much but not too little.
+
+After a crash, saved fixes are used again and not paid for twice. Finished repairs, fixes and AI calls cannot be changed.

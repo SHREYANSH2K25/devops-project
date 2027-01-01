@@ -11,6 +11,8 @@ class Outcome:
     # True if trying again could give an answer, for example after a time limit.
     retryable: bool = False
     log: str | None = None
+    # Names of the app's own tests that failed.
+    failed_tests: frozenset[str] = frozenset()
 
 
 class Unclear(Exception):

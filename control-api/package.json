@@ -13,7 +13,8 @@
     "sync": "node scripts/sync.js",
     "deploy": "node scripts/deploy.js",
     "experiment": "node scripts/experiment.js",
-    "investigate": "node scripts/investigate.js"
+    "investigate": "node scripts/investigate.js",
+    "repair": "node scripts/repair.js"
   },
   "jest": {
     "testEnvironment": "node",
