@@ -81,6 +81,50 @@ const investigationResult = z
     message: 'A cause that was found names at least one change',
   });
 
+const newFix = z
+  .object({
+    round: z.number().int().positive().max(100),
+    author: z.string().min(1).max(100),
+    explanation: z.string().max(5000),
+    patch: z.base64().nullish(),
+    files: z.array(z.string().max(500)).max(100),
+    lines: z.number().int().nonnegative(),
+    refused: z.string().min(1).max(2000).nullish(),
+  })
+  .refine((f) => Boolean(f.patch) !== Boolean(f.refused), {
+    message: 'A fix has either a patch or the reason why it was refused',
+  });
+const fixResult = z.object({
+  result: z.enum(['PASS', 'FAIL', 'INCONCLUSIVE', 'NOT_NEEDED']),
+  summary: z.string().min(1).max(2000),
+  stages: z.array(z.object({
+    name: z.string().max(200),
+    outcome: z.enum(['passed', 'failed', 'unclear']),
+    summary: z.string().max(2000),
+    seconds: z.number().nonnegative(),
+    log: z.string().max(5000).nullish(),
+  })).max(20),
+});
+const repairResult = z
+  .object({
+    outcome: z.enum(['fix_found', 'no_fix', 'stopped']),
+    summary: z.string().min(1).max(2000),
+    fixId: number.nullish(),
+  })
+  .refine((r) => (r.outcome === 'fix_found') === Boolean(r.fixId), {
+    message: 'Only fix_found names a fix, and it always does',
+  });
+const microUsd = z.number().int().nonnegative().max(1e9);
+const newAiCall = z.object({
+  purpose: z.string().min(1).max(100),
+  model: z.string().min(1).max(100),
+  maxCostMicroUsd: microUsd,
+});
+const aiCallResult = z.object({
+  costMicroUsd: microUsd,
+  usage: z.record(z.string(), z.number().nonnegative()),
+});
+
 const CHANGE = `id, number, push_id AS "pushId", commit_sha AS "commit", commit_message AS "message",
   committed_at AS "committedAt", service, type, files, replayable`;
 const PUSH = `id, source, base_sha AS "base", head_sha AS "head", rewritten,
@@ -88,7 +132,8 @@ const PUSH = `id, source, base_sha AS "base", head_sha AS "head", rewritten,
 
 // Has no login yet, so it must only be reachable from this computer.
 function createApiApp({
-  db, project, projectId, tracker, deployments, incidents, experiments, investigations, logger,
+  db, project, projectId, tracker, deployments, incidents, experiments, investigations, repairs,
+  logger,
 }) {
   const changeFilter = z.object({
     service: z.enum([...project.services, SHARED]).optional(),
@@ -206,6 +251,42 @@ function createApiApp({
     await investigations.finish(id, validate(investigationResult, req.body));
     res.json(await investigations.find(id));
   });
+
+  app.post('/repairs', async (req, res) => {
+    const { created, repair } = await repairs.request(validate(z.object({ incidentId: number }), req.body));
+    res.status(created ? 201 : 200).json(repair);
+  });
+  app.get('/repairs', async (req, res) => res.json(await repairs.list()));
+  app.get('/repairs/:id', async (req, res) =>
+    res.json(await repairs.find(validate(idParams, req.params).id)));
+  app.post('/repairs/:id/start', async (req, res) =>
+    res.json(await repairs.start(validate(idParams, req.params).id)));
+  app.post('/repairs/:id/finish', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    await repairs.finish(id, validate(repairResult, req.body));
+    res.json(await repairs.find(id));
+  });
+  app.post('/repairs/:id/fixes', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    res.status(201).json(await repairs.addFix(id, validate(newFix, req.body)));
+  });
+  app.get('/fixes/:id/patch', async (req, res) =>
+    res.set('X-Content-Type-Options', 'nosniff').type('text/plain')
+      .send(await repairs.patch(validate(idParams, req.params).id)));
+  app.post('/fixes/:id/finish', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    res.json(await repairs.finishFix(id, validate(fixResult, req.body)));
+  });
+  app.post('/repairs/:id/ai-calls', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    res.status(201).json(await repairs.reserveCall(id, validate(newAiCall, req.body)));
+  });
+  app.post('/ai-calls/:id/finish', async (req, res) => {
+    const { id } = validate(idParams, req.params);
+    await repairs.finishCall(id, validate(aiCallResult, req.body));
+    res.status(204).end();
+  });
+  app.get('/spending', async (req, res) => res.json(await repairs.spending()));
 
   app.get('/commits/:sha/source', async (req, res) =>
     res.type('application/x-tar').send(await experiments.source(validate(commitParams, req.params).sha)));

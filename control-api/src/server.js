@@ -10,6 +10,7 @@ const { createLogger } = require('./logger');
 const { migrate } = require('./migrate');
 const { loadProject } = require('./project');
 const { createQueue } = require('./queue');
+const { createRepairs } = require('./repairs');
 const { createRepository } = require('./repository');
 const { createTracker, ensureProject } = require('./tracker');
 const { createWebhookApp } = require('./webhookApp');
@@ -34,6 +35,10 @@ async function main() {
   const investigations = createInvestigations({
     db, projectId, experiments, queue: investigationQueue, logger,
   });
+  const repairQueue = createQueue('repairs', config.redis, logger);
+  const repairs = createRepairs({
+    db, projectId, queue: repairQueue, limits: config.aiLimits, logger,
+  });
   const shared = { db, project, projectId, tracker, logger };
 
   const listen = (app, port, name) =>
@@ -43,7 +48,7 @@ async function main() {
     });
   const servers = [
     listen(
-      createApiApp({ ...shared, deployments, incidents, experiments, investigations }),
+      createApiApp({ ...shared, deployments, incidents, experiments, investigations, repairs }),
       config.apiPort, 'api',
     ),
     listen(createWebhookApp({ ...shared, secret: config.webhookSecret }), config.webhookPort, 'webhook'),
@@ -55,7 +60,10 @@ async function main() {
     .then(() => tracker.sync())
     .catch((err) => logger.warn({ reason: err.message }, 'could not catch up at startup'));
 
-  for (const [queue, jobs] of [[experimentQueue, experiments], [investigationQueue, investigations]]) {
+  const queues = [
+    [experimentQueue, experiments], [investigationQueue, investigations], [repairQueue, repairs],
+  ];
+  for (const [queue, jobs] of queues) {
     queue
       .ready()
       .then(() => jobs.requeueUnfinished())
@@ -66,7 +74,7 @@ async function main() {
     logger.info('shutting down');
     await Promise.all(servers.map((s) => new Promise((done) => { s.close(done); })));
     await tracker.idle();
-    for (const queue of [experimentQueue, investigationQueue]) await queue.close().catch(() => {});
+    for (const [queue] of queues) await queue.close().catch(() => {});
     await db.end();
     process.exit(0);
   };

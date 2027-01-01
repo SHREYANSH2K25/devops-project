@@ -141,6 +141,7 @@ async def serve(client) -> None:
         client,
         app,
         json.loads(CHECKS_FILE.read_text(encoding="utf-8")),
+        at_once=at_once,
     )
     api_url = f"http://127.0.0.1:{env.get('API_PORT', '4000')}"
     async with httpx.AsyncClient(base_url=api_url, timeout=60) as api:

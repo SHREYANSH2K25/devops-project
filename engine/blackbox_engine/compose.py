@@ -31,18 +31,19 @@ class Limits:
     seconds: float = 300
 
 
-def sandbox_file(app_config: dict, name: str, root: Path, entry: dict, limits: Limits,
+def sandbox_file(app_config: dict, name: str, root: Path, entry: dict | None, limits: Limits,
                  environment: dict | None = None, keep: set[str] | None = None,
                  stubs: dict[str, dict] | None = None) -> dict:
     """Builds the sandbox's Compose file.
 
     `app_config` is what `docker compose config` printed. `keep` names the services to start,
-    and what they depend on is added. `stubs` replaces services with ready-made ones.
+    and what they depend on is added. `stubs` replaces or adds ready-made services. Without an
+    `entry` there is no door into the sandbox.
     """
     stubs = stubs or {}
     services = {**app_config["services"], **stubs}
     wanted = with_dependencies(services, keep if keep is not None else set(services))
-    if entry["service"] not in wanted:
+    if entry and entry["service"] not in wanted:
         raise Unclear(f"the app has no service called {entry['service']}")
 
     labels = {LABEL: "true", NAME_LABEL: name}
@@ -57,8 +58,9 @@ def sandbox_file(app_config: dict, name: str, root: Path, entry: dict, limits: L
         {s: int(services[s].get("mem_limit") or 256 * 1024**2) for s in result},
         limits.memory_mb - RELAY_MEMORY_MB,
     )
-    result[RELAY] = relay(entry)
-    memory[RELAY] = RELAY_MEMORY_MB
+    if entry:
+        result[RELAY] = relay(entry)
+        memory[RELAY] = RELAY_MEMORY_MB
     for s, config in result.items():
         config.update(
             labels=labels,
@@ -69,7 +71,8 @@ def sandbox_file(app_config: dict, name: str, root: Path, entry: dict, limits: L
             restart="no",
             security_opt=["no-new-privileges:true"],
         )
-        config.setdefault("networks", ["inside"])
+        if "network_mode" not in config:
+            config.setdefault("networks", ["inside"])
         if "build" in config:
             config["build"]["labels"] = labels
     return {

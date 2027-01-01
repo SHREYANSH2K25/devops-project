@@ -1,0 +1,19 @@
+{
+  "mayEdit": [
+    "(user|order|payment|web)/src/.+",
+    "(user|order|payment)/config\\.env",
+    "web/(index\\.html|nginx\\.conf)"
+  ],
+  "mayAdd": ["(user|order|payment)/migrations/[0-9]{4}_[a-z0-9-]+\\.sql"],
+  "neverEdit": ["(.*/)?(test|tests|__tests__)/.*", ".*\\.(test|spec)\\.[a-z]+"],
+  "maxFiles": 5,
+  "maxLines": 150,
+  "maxPatchBytes": 30000,
+  "database": { "service": "postgres", "port": 5432 },
+  "ownTests": {
+    "user": ["npx", "jest", "--runInBand"],
+    "order": ["npx", "jest", "--runInBand"],
+    "payment": ["npx", "jest", "--runInBand"],
+    "web": ["node", "--test"]
+  }
+}

@@ -20,6 +20,15 @@ log = logging.getLogger(__name__)
 FOLDER = Path(tempfile.gettempdir()) / "blackbox-sandboxes"
 MIN_FREE_GB = 5
 MAX_LOG = 15_000
+TESTS = "own-tests"
+TESTS_DOCKERFILE = """\
+FROM node:22-alpine
+WORKDIR /app/service
+COPY service/package.json service/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . /app
+CMD ["sleep", "infinity"]
+"""
 NETWORK_PROBLEM = re.compile(
     r"i/o timeout|TLS handshake|no such host|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENOTFOUND"
     r"|failed to resolve|toomanyrequests|Cannot connect to the Docker daemon|no space left",
@@ -28,34 +37,72 @@ NETWORK_PROBLEM = re.compile(
 
 
 class Sandboxes:
-    def __init__(self, client, app: dict, checks: dict, limits: Limits | None = None):
+    def __init__(self, client, app: dict, checks: dict, limits: Limits | None = None,
+                 at_once: int = 1):
         self.client = client
         self.app = app
         self.checks = checks
         self.limits = limits or Limits()
         self.recordings: dict[tuple[str, str], list[dict]] = {}
         self.recording = asyncio.Lock()
+        # Shared by experiments and repairs, so together they stay within the setting.
+        self.places = asyncio.Semaphore(at_once)
 
     async def run(self, label: str, base: str, source: bytes,
                   patches: list[tuple[int, bytes]], services: list[str]) -> Outcome:
-        """Tests the good version plus some changes. `services` empty means the entire app."""
-        try:
-            free = shutil.disk_usage(tempfile.gettempdir()).free / 1024**3
-            if free < MIN_FREE_GB:
-                raise Unclear(f"only {free:.1f} GB of disk space is left", retryable=True)
-            replaced = {}
-            if services:
-                for name, stub in self.app["stubs"].items():
-                    if name not in services:
-                        replaced[name] = await self.recorded(label, base, source, name, stub)
-            # The time limit is per sandbox, so making a recording has its own.
+        """Tests a version plus some changes. `services` empty means the entire app."""
+        return await self.answer(self.checked(label, base, source, patches, services))
+
+    async def own_tests(self, label: str, source: bytes, patches, service: str,
+                        command: list[str], database: dict) -> Outcome:
+        """Runs the tests that the app itself has for one service."""
+        async def limited():
             async with asyncio.timeout(self.limits.seconds):
-                return await self.test(label, source, patches, replaced)
+                return await self.tested(label, source, patches, service, command, database)
+        return await self.answer(limited())
+
+    async def answer(self, work) -> Outcome:
+        try:
+            async with self.places:
+                return await work
         except Unclear as problem:
             return problem.as_outcome()
         except TimeoutError:
             summary = f"not finished within {self.limits.seconds:g} seconds"
             return Outcome("unclear", summary, retryable=True)
+
+    def check_disk(self) -> None:
+        free = shutil.disk_usage(tempfile.gettempdir()).free / 1024**3
+        if free < MIN_FREE_GB:
+            raise Unclear(f"only {free:.1f} GB of disk space is left", retryable=True)
+
+    async def checked(self, label, base, source, patches, services) -> Outcome:
+        self.check_disk()
+        replaced = {}
+        if services:
+            for name, stub in self.app["stubs"].items():
+                if name not in services:
+                    replaced[name] = await self.recorded(label, base, source, name, stub)
+        # The time limit is per sandbox, so making a recording has its own.
+        async with asyncio.timeout(self.limits.seconds):
+            return await self.test(label, source, patches, replaced)
+
+    async def tested(self, label, source, patches, service, command, database) -> Outcome:
+        self.check_disk()
+        async with Sandbox(self, f"{label}-tests") as box:
+            await box.prepare(source, patches)
+            tests = own_tests_service(
+                box.root / service, box.folder / "own-tests", self.app["composeVariables"], database
+            )
+            await box.start(None, keep={database["service"], TESTS}, stand_ins={TESTS: tests})
+            for _ in range(2):  # like the checks, a real failure repeats
+                code, output = await box.execute(TESTS, command)
+                log = output[-MAX_LOG:]
+                if code == 0:
+                    return Outcome("passed", f"{service}'s own tests passed", log=log)
+            await box.check_health({}, log)
+            summary = f"{service}'s own tests failed"
+            return Outcome("failed", summary, fingerprint="own-tests", log=log)
 
     async def test(self, label, source, patches, replaced) -> Outcome:
         async with Sandbox(self, label) as box:
@@ -102,6 +149,27 @@ class Sandboxes:
             return self.recordings[base, name]
 
 
+def own_tests_service(service: Path, folder: Path, variables: dict, database: dict) -> dict:
+    """A container with one service's code, its tests and all its packages.
+
+    It uses the database's network, because the tests look for the database on 127.0.0.1.
+    """
+    # A separate copy, because the service's own .dockerignore leaves out the tests.
+    ignore = shutil.ignore_patterns(".dockerignore", "node_modules")
+    shutil.copytree(service, folder / "service", ignore=ignore)
+    settings = {**variables, "POSTGRES_PORT": database["port"]}
+    text = "".join(f"{name}={value}\n" for name, value in settings.items())
+    (folder / ".env").write_text(text, encoding="utf-8")
+    (folder / "Dockerfile").write_text(TESTS_DOCKERFILE, encoding="utf-8")
+    return {
+        "build": {"context": str(folder)},
+        "network_mode": f"service:{database['service']}",
+        "depends_on": {database["service"]: {"condition": "service_healthy"}},
+        "init": True,
+        "mem_limit": 1024**3,
+    }
+
+
 class Sandbox:
     """Use with `async with`. Leaving the block removes everything, whatever happened."""
 
@@ -126,7 +194,7 @@ class Sandbox:
     async def prepare(self, source: bytes, patches):
         await asyncio.to_thread(workspace.create, self.folder / "source", source, patches)
 
-    async def start(self, entry: dict, keep=None, stand_ins=None):
+    async def start(self, entry: dict | None, keep=None, stand_ins=None):
         app = self.owner.app
         config = json.loads(await self.compose(
             "could not read the Compose file", self.root, "config", "--format", "json",
@@ -140,7 +208,14 @@ class Sandbox:
         await self.compose("the build failed", self.folder, *here, "--progress", "plain", "build")
         await self.compose("the app did not start", self.folder, *here,
                            "up", "--detach", "--wait", "--no-build", "--quiet-pull")
-        self.url = await asyncio.to_thread(self.find_url)
+        if entry:
+            self.url = await asyncio.to_thread(self.find_url)
+
+    async def execute(self, service: str, command: list[str]) -> tuple[int, str]:
+        def go():
+            code, output = self.containers()[service].exec_run(command)
+            return code, output.decode(errors="replace")
+        return await asyncio.to_thread(go)
 
     async def compose(self, problem: str, folder: Path, *args, variables=None) -> str:
         try:

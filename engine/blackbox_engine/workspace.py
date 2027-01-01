@@ -18,7 +18,7 @@ def create(folder: Path, source: bytes, patches: list[tuple[int, bytes]]) -> Non
         apply_patch(folder, number, patch)
 
 
-def apply_patch(folder: Path, number: int, patch: bytes) -> None:
+def git(folder: Path, *args: str, **options) -> bytes:
     env = {
         **os.environ,
         # The user's own Git settings, such as line endings, must not affect the result.
@@ -27,11 +27,15 @@ def apply_patch(folder: Path, number: int, patch: bytes) -> None:
         # Never treat this folder as part of a repository further up.
         "GIT_CEILING_DIRECTORIES": str(folder.parent),
     }
-    done = subprocess.run(
-        ["git", "apply", "--whitespace=nowarn", "-"],
-        cwd=folder, env=env, input=patch, capture_output=True, timeout=60,
-    )
-    if done.returncode != 0:
+    command = ["git", *args]
+    options = {"capture_output": True, "check": True, "timeout": 60, **options}
+    return subprocess.run(command, cwd=folder, env=env, **options).stdout
+
+
+def apply_patch(folder: Path, number: int, patch: bytes) -> None:
+    try:
+        git(folder, "apply", "--whitespace=nowarn", "-", input=patch)
+    except subprocess.CalledProcessError as err:
         # The same patches always clash, so trying again would not help.
-        log = done.stderr.decode(errors="replace")
-        raise Unclear(f"change {number} does not fit on this combination", log=log)
+        log = err.stderr.decode(errors="replace")
+        raise Unclear(f"change {number} does not fit on this combination", log=log) from err

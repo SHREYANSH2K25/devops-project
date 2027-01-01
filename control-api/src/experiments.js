@@ -178,10 +178,14 @@ function createExperiments({ db, repo, project, projectId, queue, logger }) {
   // The app's files at one commit, so the worker needs no access to GitHub.
   async function source(commit) {
     const { rowCount } = await db.query(
-      'SELECT 1 FROM experiments WHERE project_id = $1 AND base_sha = $2 LIMIT 1',
+      `SELECT 1 FROM experiments WHERE project_id = $1 AND base_sha = $2
+       UNION ALL
+       SELECT 1 FROM repairs r JOIN investigations v ON v.id = r.investigation_id
+       JOIN incidents i ON i.id = v.incident_id
+       WHERE i.project_id = $1 AND r.broken_sha = $2 LIMIT 1`,
       [projectId, commit],
     );
-    if (rowCount === 0) throw new ApiError(404, 'commit_not_found', 'No experiment uses this commit.');
+    if (rowCount === 0) throw new ApiError(404, 'commit_not_found', 'No experiment or repair uses this commit.');
     return repo.archive(commit, project.root);
   }
 

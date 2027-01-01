@@ -1,6 +1,6 @@
 const { Queue } = require('bullmq');
 
-// Tells the Python worker what to do. `name` is 'experiments' or 'investigations'. Only
+// Tells the Python worker what to do. `name` says which kind of work. Only
 // a number goes into the queue; everything else stays in PostgreSQL.
 function createQueue(name, { host, port }, logger) {
   const queue = new Queue(name, {

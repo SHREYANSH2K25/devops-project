@@ -30,6 +30,8 @@ services:
       PGUSER: blackbox
       PGPASSWORD: ${BLACKBOX_DB_PASSWORD}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Copy .env.example to .env first}
+      AI_LIMIT_PER_REPAIR_USD: ${AI_LIMIT_PER_REPAIR_USD:-2}
+      AI_LIMIT_TOTAL_USD: ${AI_LIMIT_TOTAL_USD:-10}
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,7 +53,7 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
-  # Holds the queue of experiments. The results are kept in PostgreSQL, not here.
+  # Holds the queues of work for the worker. The results are kept in PostgreSQL, not here.
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
